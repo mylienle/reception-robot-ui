@@ -1,0 +1,38 @@
+#include <QGuiApplication>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+
+#include "RobotService.h"
+#include "RobotMapImageProvider.h"
+#include "ViewModels.h"
+
+int main(int argc, char *argv[])
+{
+    QGuiApplication app(argc, argv);
+    QCoreApplication::setOrganizationName(QStringLiteral("Fablab"));
+    QCoreApplication::setApplicationName(QStringLiteral("RobotHriQt"));
+
+    RobotService robotService;
+    AppViewModel appViewModel(&robotService);
+    QnaViewModel qnaViewModel(&robotService);
+    NavigationViewModel navigationViewModel(&robotService);
+    DeliveryViewModel deliveryViewModel(&robotService);
+    LabViewModel labViewModel(&robotService);
+    SetupViewModel setupViewModel(&robotService);
+    QQmlApplicationEngine engine;
+    engine.addImageProvider(QStringLiteral("robotmap"), new RobotMapImageProvider());
+    engine.rootContext()->setContextProperty(QStringLiteral("app"), &appViewModel);
+    engine.rootContext()->setContextProperty(QStringLiteral("qnaVm"), &qnaViewModel);
+    engine.rootContext()->setContextProperty(QStringLiteral("navigationVm"), &navigationViewModel);
+    engine.rootContext()->setContextProperty(QStringLiteral("deliveryVm"), &deliveryViewModel);
+    engine.rootContext()->setContextProperty(QStringLiteral("labVm"), &labViewModel);
+    engine.rootContext()->setContextProperty(QStringLiteral("setupVm"), &setupViewModel);
+    engine.load(QUrl(QStringLiteral("qrc:/qml/Main.qml")));
+
+    if (engine.rootObjects().isEmpty())
+    {
+        return 1;
+    }
+
+    return app.exec();
+}

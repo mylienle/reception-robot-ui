@@ -1,0 +1,148 @@
+#pragma once
+
+#include <QObject>
+#include <QByteArray>
+#include <QJsonObject>
+#include <QString>
+#include <QVariantList>
+#include <QVariantMap>
+
+#ifdef ROBOT_HRI_HAS_QT_MQTT
+class QMqttClient;
+#endif
+class GeminiQnaService;
+#ifdef ROBOT_HRI_HAS_TTS
+class QTextToSpeech;
+#endif
+#ifdef ROBOT_HRI_HAS_VOSK
+class VoskSpeechRecognizer;
+#endif
+
+class RobotService final : public QObject
+{
+    Q_OBJECT
+
+    Q_PROPERTY(QString page READ page WRITE setPage NOTIFY pageChanged)
+    Q_PROPERTY(QString language READ language NOTIFY languageChanged)
+    Q_PROPERTY(int languageRevision READ languageRevision NOTIFY languageChanged)
+    Q_PROPERTY(QString welcomeText READ welcomeText NOTIFY languageChanged)
+    Q_PROPERTY(QVariantList rooms READ rooms CONSTANT)
+    Q_PROPERTY(QString navigationMessage READ navigationMessage NOTIFY navigationMessageChanged)
+    Q_PROPERTY(QString activeRoomKey READ activeRoomKey NOTIFY activeRoomKeyChanged)
+    Q_PROPERTY(bool navigating READ navigating NOTIFY navigatingChanged)
+    Q_PROPERTY(QString deliveryMessage READ deliveryMessage NOTIFY deliveryMessageChanged)
+    Q_PROPERTY(QString qnaPrompt READ qnaPrompt NOTIFY qnaPromptChanged)
+    Q_PROPERTY(bool qnaBusy READ qnaBusy NOTIFY qnaBusyChanged)
+    Q_PROPERTY(bool listening READ listening NOTIFY listeningChanged)
+    Q_PROPERTY(QString batteryText READ batteryText NOTIFY robotStatusChanged)
+    Q_PROPERTY(double robotMapX READ robotMapX NOTIFY robotStatusChanged)
+    Q_PROPERTY(double robotMapY READ robotMapY NOTIFY robotStatusChanged)
+    Q_PROPERTY(int mapPixelWidth READ mapPixelWidth CONSTANT)
+    Q_PROPERTY(int mapPixelHeight READ mapPixelHeight CONSTANT)
+    Q_PROPERTY(bool soundEnabled READ soundEnabled NOTIFY settingsChanged)
+    Q_PROPERTY(int soundVolume READ soundVolume NOTIFY settingsChanged)
+    Q_PROPERTY(double navigationSpeed READ navigationSpeed NOTIFY settingsChanged)
+
+public:
+    explicit RobotService(QObject *parent = nullptr);
+
+    QString page() const;
+    void setPage(const QString &page);
+    QString language() const;
+    int languageRevision() const;
+    QString welcomeText() const;
+    QVariantList rooms() const;
+    QString navigationMessage() const;
+    QString activeRoomKey() const;
+    bool navigating() const;
+    QString deliveryMessage() const;
+    QString qnaPrompt() const;
+    bool qnaBusy() const;
+    bool listening() const;
+    QString batteryText() const;
+    double robotMapX() const;
+    double robotMapY() const;
+    int mapPixelWidth() const;
+    int mapPixelHeight() const;
+    bool soundEnabled() const;
+    int soundVolume() const;
+    double navigationSpeed() const;
+
+    Q_INVOKABLE QString t(const QString &key) const;
+    Q_INVOKABLE QString roomKeyAt(int index) const;
+    Q_INVOKABLE void toggleLanguage();
+    Q_INVOKABLE void selectRoom(const QString &roomKey);
+    Q_INVOKABLE void cancelNavigation();
+    Q_INVOKABLE void startDelivery(const QString &roomKey,
+                                   const QString &item,
+                                   const QString &sender,
+                                   const QString &receiver,
+                                   const QString &note);
+    Q_INVOKABLE void finishDelivery();
+    Q_INVOKABLE void askQuestion(const QString &question);
+    Q_INVOKABLE void toggleListening();
+    Q_INVOKABLE void speakQnaAnswer();
+    Q_INVOKABLE void speakText(const QString &text);
+    Q_INVOKABLE QVariantMap loadSetupDraft() const;
+    Q_INVOKABLE void saveSetupDraft(const QVariantMap &values);
+    Q_INVOKABLE void setSoundEnabled(bool enabled);
+    Q_INVOKABLE void setSoundVolume(int volume);
+    Q_INVOKABLE void setNavigationSpeed(double speed);
+
+signals:
+    void pageChanged();
+    void languageChanged();
+    void navigationMessageChanged();
+    void activeRoomKeyChanged();
+    void navigatingChanged();
+    void deliveryMessageChanged();
+    void qnaPromptChanged();
+    void qnaBusyChanged();
+    void listeningChanged();
+    void robotStatusChanged();
+    void settingsChanged();
+
+private:
+    void loadTranslations();
+    QString roomName(const QString &roomKey) const;
+    void publishGoal(const QString &roomKey);
+    void setNavigationMessage(const QString &message);
+    void speak(const QString &text);
+    void processMqttMessage(const QByteArray &message, const QString &topic);
+
+    QString m_page = QStringLiteral("main");
+    QString m_language;
+    int m_languageRevision = 0;
+    QJsonObject m_translations;
+    QVariantList m_rooms;
+    QString m_navigationMessage;
+    QString m_activeRoomKey;
+    bool m_navigating = false;
+    QString m_deliveryMessage;
+    QString m_qnaPrompt;
+    bool m_qnaBusy = false;
+    double m_batteryPercent = -1;
+    double m_robotX = 0;
+    double m_robotY = 0;
+    double m_robotTheta = 0;
+    int m_mapWidth = 0;
+    int m_mapHeight = 0;
+    double m_mapResolution = 0.05;
+    double m_mapOriginX = -23.371523;
+    double m_mapOriginY = -12.247928;
+    bool m_soundEnabled = true;
+    int m_soundVolume = 100;
+    double m_navigationSpeed = 1.0;
+    GeminiQnaService *m_qna = nullptr;
+
+#ifdef ROBOT_HRI_HAS_QT_MQTT
+    QMqttClient *m_mqtt = nullptr;
+    QString m_pendingGoal;
+#endif
+#ifdef ROBOT_HRI_HAS_TTS
+    QTextToSpeech *m_tts = nullptr;
+#endif
+#ifdef ROBOT_HRI_HAS_VOSK
+    VoskSpeechRecognizer *m_vosk = nullptr;
+#endif
+};

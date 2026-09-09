@@ -1,0 +1,46 @@
+<RCC>
+    <qresource prefix="/">
+        <file>qml/Main.qml</file>
+        <file>qml/Theme.qml</file>
+        <file>qml/NavButton.qml</file>
+        <file>qml/PrimaryButton.qml</file>
+        <file>qml/Card.qml</file>
+        <file>qml/HeaderBar.qml</file>
+        <file>qml/StyledTextField.qml</file>
+        <file>qml/StyledComboBox.qml</file>
+        <file>qml/ActionCard.qml</file>
+        <file>qml/RoomButton.qml</file>
+        <file>qml/NavigationProgressPopup.qml</file>
+        <file>qml/SettingsToggleRow.qml</file>
+        <file>qml/SettingsStepperRow.qml</file>
+        <file>qml/SettingsDropdownRow.qml</file>
+        <file>qml/SettingsSliderRow.qml</file>
+        <file>qml/SettingsInfoRow.qml</file>
+        <file alias="i18n/vi-VN.json">../RobotHri/Resources/Raw/Languages/vi-VN.json</file>
+        <file alias="i18n/en-US.json">../RobotHri/Resources/Raw/Languages/en-US.json</file>
+        <file alias="rag/langgraph_rag_corpus.json">../RobotHri/Resources/Raw/Rag/langgraph_rag_corpus.json</file>
+        <file alias="rag/hcmut_seed.json">../RobotHri/Resources/Raw/Rag/hcmut_seed.json</file>
+        <file alias="maps/map_b1.pgm">../RobotHri/Resources/Raw/Maps/map_b1.pgm</file>
+        <file alias="maps/map_b1.yaml">../RobotHri/Resources/Raw/Maps/map_b1.yaml</file>
+        <file alias="maps/map_b2.pgm">../RobotHri/Resources/Raw/Maps/map_b2.pgm</file>
+        <file alias="maps/map_b2.yaml">../RobotHri/Resources/Raw/Maps/map_b2.yaml</file>
+        <file alias="assets/robot_reception.png">../RobotHri/Resources/Images/robot_reception.png</file>
+        <file alias="assets/logo_fablab.png">../RobotHri/Resources/Images/logo_fablab.png</file>
+        <file alias="assets/icon_mic.png">../RobotHri/Resources/Images/icon_mic.png</file>
+        <file alias="assets/icon_nav.png">../RobotHri/Resources/Images/icon_nav.png</file>
+        <file alias="assets/icon_delivery.svg">assets/icon_delivery.svg</file>
+        <file alias="assets/icon_delivery_dark.svg">assets/icon_delivery_dark.svg</file>
+        <file alias="assets/OpenSans-Regular.ttf">../RobotHri/Resources/Fonts/OpenSans-Regular.ttf</file>
+        <file alias="assets/OpenSans-Semibold.ttf">../RobotHri/Resources/Fonts/OpenSans-Semibold.ttf</file>
+        <file alias="assets/icon_home.svg">assets/icon_home.svg</file>
+        <file alias="assets/icon_menu.svg">assets/icon_menu.svg</file>
+        <file alias="assets/icon_qna.svg">assets/icon_qna.svg</file>
+        <file alias="assets/icon_navigation.svg">assets/icon_navigation.svg</file>
+        <file alias="assets/icon_lab.svg">assets/icon_lab.svg</file>
+        <file alias="assets/icon_settings.svg">assets/icon_settings.svg</file>
+        <file alias="assets/lab_ifm.png">../RobotHri/Resources/Images/lab_ifm.png</file>
+        <file alias="assets/lab_plc.png">../RobotHri/Resources/Images/lab_plc.png</file>
+        <file alias="assets/lab_step.png">../RobotHri/Resources/Images/lab_step.png</file>
+        <file alias="assets/lab_hmi.png">../RobotHri/Resources/Images/lab_hmi.png</file>
+    </qresource>
+</RCC>

@@ -288,3 +288,16 @@ RobotHri/bin/Debug/
 RobotHri/obj/Debug/
 RobotHri/**/net9.0-windows*/
 RobotHri/**/win10-*/
+
+# Qt / CMake local build trees and generated build files
+RobotHri.Qt/build-*/
+RobotHri.Qt/cmake-build-*/
+RobotHri.Qt/CMakeFiles/
+RobotHri.Qt/CMakeCache.txt
+RobotHri.Qt/cmake_install.cmake
+RobotHri.Qt/compile_commands.json
+RobotHri.Qt/Testing/
+RobotHri.Qt/.qt/
+RobotHri.Qt/.qtc_clangd/
+RobotHri.Qt/.qmake.stash
+RobotHri.Qt/*.pro.user
