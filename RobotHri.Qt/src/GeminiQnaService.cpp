@@ -160,7 +160,11 @@ void GeminiQnaService::loadCorpus()
 QList<GeminiQnaService::Chunk> GeminiQnaService::retrieve(const QString &question) const
 {
     const QStringList questionTokens = tokenize(question);
-    const QSet<QString> queryTokens(questionTokens.cbegin(), questionTokens.cend());
+    QSet<QString> queryTokens;
+    for (const QString &token : questionTokens)
+    {
+        queryTokens.insert(token);
+    }
     QList<QPair<int, Chunk>> ranked;
     for (const Chunk &chunk : m_chunks)
     {

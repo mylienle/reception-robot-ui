@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=AIko Robot HRI
+Comment=Robot human-machine interface
+Exec=RobotHriQt
+Terminal=false
+Categories=Utility;Education;
