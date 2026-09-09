@@ -1,4 +1,5 @@
 #include "GeminiQnaService.h"
+#include "Environment.h"
 
 #include <QFile>
 #include <QJsonArray>
@@ -44,7 +45,7 @@ void GeminiQnaService::ask(const QString &question, const QString &language)
     }
 
     const QList<Chunk> contexts = retrieve(cleanedQuestion);
-    const QString apiKey = qEnvironmentVariable("GEMINI_API_KEY");
+    const QString apiKey = environmentValue("GEMINI_API_KEY");
     if (apiKey.isEmpty())
     {
         emit answerReady(localAnswer(contexts, language));
@@ -58,9 +59,10 @@ void GeminiQnaService::ask(const QString &question, const QString &language)
         m_reply = nullptr;
     }
 
-    const QString model = qEnvironmentVariableIsEmpty("GEMINI_MODEL")
+    const QString configuredModel = environmentValue("GEMINI_MODEL");
+    const QString model = configuredModel.isEmpty()
         ? QStringLiteral("gemini-2.0-flash")
-        : qEnvironmentVariable("GEMINI_MODEL");
+        : configuredModel;
     QUrl url(QStringLiteral("https://generativelanguage.googleapis.com/v1beta/models/%1:generateContent").arg(model));
     QUrlQuery query;
     query.addQueryItem(QStringLiteral("key"), apiKey);

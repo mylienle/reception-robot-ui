@@ -26,6 +26,7 @@ set(ROBOT_HRI_QT_SOURCES
     src/RobotMapImageProvider.h
     src/VoskSpeechRecognizer.cpp
     src/VoskSpeechRecognizer.h
+    src/Environment.h
     resources.qrc
 )
 

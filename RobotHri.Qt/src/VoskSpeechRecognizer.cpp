@@ -1,4 +1,5 @@
 #include "VoskSpeechRecognizer.h"
+#include "Environment.h"
 
 #ifdef ROBOT_HRI_HAS_VOSK
 #include <QAudioDeviceInfo>
@@ -31,7 +32,7 @@ void VoskSpeechRecognizer::start(const QString &language)
         return;
     }
 
-    const QString modelPath = qEnvironmentVariable(language == QStringLiteral("vi")
+    const QString modelPath = environmentValue(language == QStringLiteral("vi")
         ? "VOSK_MODEL_VI"
         : "VOSK_MODEL_EN");
     if (modelPath.isEmpty())
