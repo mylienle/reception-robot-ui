@@ -25,14 +25,16 @@ if ! command -v cpack >/dev/null 2>&1; then
     exit 1
 fi
 
-mkdir -p "${output_dir}"
+mkdir -p "${build_dir}" "${output_dir}"
 
-cmake -S "${project_dir}" -B "${build_dir}" \
+# Use the pre-3.13 CMake invocation as JetPack 4 / Ubuntu 18 ships CMake 3.10.
+pushd "${build_dir}" >/dev/null
+cmake "${project_dir}" \
     -DCMAKE_BUILD_TYPE=Release \
     -DROBOT_HRI_WITH_MQTT=ON
-
-cmake --build "${build_dir}" --parallel "${build_jobs}"
-cpack --config "${build_dir}/CPackConfig.cmake" -B "${output_dir}"
+cmake --build . -- -j"${build_jobs}"
+cpack -B "${output_dir}"
+popd >/dev/null
 
 echo
 echo "Ubuntu release artifacts:"
