@@ -77,32 +77,10 @@ install(TARGETS RobotHriQt
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
 
-# Ubuntu release packages are intentionally defined only for the Qt project.
+# The desktop entry is intentionally installed only for the Qt project.
 # The MAUI project remains Windows/Android-only.
 if(UNIX AND NOT APPLE)
     install(FILES packaging/robot-hri-qt.desktop
         DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/applications
     )
-
-    if(QT_VERSION_MAJOR EQUAL 6)
-        set(ROBOT_HRI_QML_RUNTIME_DEPENDENCIES
-            "qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-layouts, qml6-module-qtquick-window"
-        )
-    else()
-        set(ROBOT_HRI_QML_RUNTIME_DEPENDENCIES
-            "qml-module-qtquick2, qml-module-qtquick-controls2, qml-module-qtquick-layouts, qml-module-qtquick-window2"
-        )
-    endif()
-
-    set(CPACK_GENERATOR "DEB;TGZ")
-    set(CPACK_PACKAGE_NAME "robot-hri-qt")
-    set(CPACK_PACKAGE_VENDOR "AIko")
-    set(CPACK_PACKAGE_CONTACT "Robot HRI Team")
-    set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "AIko Robot HRI Qt application")
-    set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
-    set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
-    set(CPACK_DEBIAN_PACKAGE_SECTION "utils")
-    set(CPACK_DEBIAN_PACKAGE_DEPENDS "${ROBOT_HRI_QML_RUNTIME_DEPENDENCIES}")
-    set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
-    include(CPack)
 endif()
