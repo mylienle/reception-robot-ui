@@ -422,25 +422,25 @@ ApplicationWindow {
                                     Layout.fillWidth: true
                                     spacing: 4
                                     Text { text: window.text("deli_item_label"); color: theme.textMuted; font.pixelSize: 14 }
-                                    StyledTextField { id: item; placeholderText: window.text("deli_item_placeholder"); Layout.fillWidth: true }
+                                    StyledTextField { id: item; hintText: window.text("deli_item_placeholder"); Layout.fillWidth: true }
                                 }
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: 4
                                     Text { text: window.text("deli_note_label"); color: theme.textMuted; font.pixelSize: 14 }
-                                    StyledTextField { id: note; placeholderText: window.text("deli_note_placeholder"); Layout.fillWidth: true }
+                                    StyledTextField { id: note; hintText: window.text("deli_note_placeholder"); Layout.fillWidth: true }
                                 }
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: 4
                                     Text { text: window.text("deli_sender_label"); color: theme.textMuted; font.pixelSize: 14 }
-                                    StyledTextField { id: sender; placeholderText: window.text("deli_sender_placeholder"); Layout.fillWidth: true }
+                                    StyledTextField { id: sender; hintText: window.text("deli_sender_placeholder"); Layout.fillWidth: true }
                                 }
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: 4
                                     Text { text: window.text("deli_receiver_label"); color: theme.textMuted; font.pixelSize: 14 }
-                                    StyledTextField { id: receiver; placeholderText: window.text("deli_receiver_placeholder"); Layout.fillWidth: true }
+                                    StyledTextField { id: receiver; hintText: window.text("deli_receiver_placeholder"); Layout.fillWidth: true }
                                 }
                             }
                             Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: theme.border; Layout.topMargin: 6 }
