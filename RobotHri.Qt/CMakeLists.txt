@@ -27,8 +27,12 @@ set(ROBOT_HRI_QT_SOURCES
     src/ViewModels.h
     src/GeminiQnaService.cpp
     src/GeminiQnaService.h
+    src/RobotMap.cpp
+    src/RobotMap.h
     src/RobotMapImageProvider.cpp
     src/RobotMapImageProvider.h
+    src/RoutePlanner.cpp
+    src/RoutePlanner.h
     src/VoskSpeechRecognizer.cpp
     src/VoskSpeechRecognizer.h
     src/Environment.h
@@ -52,7 +56,7 @@ if(ROBOT_HRI_WITH_MQTT)
         target_link_libraries(RobotHriQt PRIVATE Qt${QT_VERSION_MAJOR}::Mqtt)
         target_compile_definitions(RobotHriQt PRIVATE ROBOT_HRI_HAS_QT_MQTT=1)
     else()
-        message(WARNING "QtMqtt is not installed. The UI will run, but robot/goal publishing is disabled.")
+        message(WARNING "QtMqtt is not installed. The UI will run, but it cannot reach the robot.")
     endif()
 endif()
 

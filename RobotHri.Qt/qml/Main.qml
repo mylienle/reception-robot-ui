@@ -139,6 +139,7 @@ ApplicationWindow {
                     }
                     GridLayout {
                         Layout.fillWidth: true
+                        Layout.fillHeight: false // leaves the rest of the page to the map
                         Layout.preferredHeight: 220
                         columns: 3
                         columnSpacing: 12
@@ -146,7 +147,7 @@ ApplicationWindow {
                         Repeater {
                             model: navigationVm.rooms
                             RoomButton {
-                                text: window.text(modelData.translationKey)
+                                text: modelData.name
                                 active: navigationVm.activeRoomKey === modelData.key
                                 enabled: !navigationVm.navigating
                                 Layout.fillWidth: true
@@ -163,9 +164,10 @@ ApplicationWindow {
                             id: robotMap
                             anchors.fill: parent
                             anchors.margins: 10
-                            source: "image://robotmap/b1"
+                            source: "image://robotmap/" + app.mapImageId
                             fillMode: Image.PreserveAspectFit
                             Rectangle {
+                                visible: app.robotLocated
                                 width: 18
                                 height: 18
                                 radius: 9
@@ -336,10 +338,10 @@ ApplicationWindow {
                                 Layout.preferredHeight: 46
                                 Layout.fillWidth: true
                                 model: navigationVm.rooms
-                                displayText: currentIndex < 0 ? window.text("deli_choose_destination") : window.text(navigationVm.rooms[currentIndex].translationKey)
+                                displayText: currentIndex < 0 || currentIndex >= navigationVm.rooms.length ? window.text("deli_choose_destination") : navigationVm.rooms[currentIndex].name
                                 delegate: ItemDelegate {
                                     width: parent.width
-                                    text: window.text(modelData.translationKey)
+                                    text: modelData.name
                                 }
                             }
                             GridLayout {

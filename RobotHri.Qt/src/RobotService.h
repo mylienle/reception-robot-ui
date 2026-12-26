@@ -1,8 +1,13 @@
 #pragma once
 
+#include "RobotMap.h"
+
 #include <QObject>
 #include <QByteArray>
+#include <QElapsedTimer>
+#include <QImage>
 #include <QJsonObject>
+#include <QPointF>
 #include <QString>
 #include <QVariantList>
 #include <QVariantMap>
@@ -30,7 +35,7 @@ class RobotService final : public QObject
     Q_PROPERTY(QString language READ language NOTIFY languageChanged)
     Q_PROPERTY(int languageRevision READ languageRevision NOTIFY languageChanged)
     Q_PROPERTY(QString welcomeText READ welcomeText NOTIFY languageChanged)
-    Q_PROPERTY(QVariantList rooms READ rooms CONSTANT)
+    Q_PROPERTY(QVariantList rooms READ rooms NOTIFY mapChanged)
     Q_PROPERTY(QString navigationMessage READ navigationMessage NOTIFY navigationMessageChanged)
     Q_PROPERTY(QString activeRoomKey READ activeRoomKey NOTIFY activeRoomKeyChanged)
     Q_PROPERTY(bool navigating READ navigating NOTIFY navigatingChanged)
@@ -50,8 +55,8 @@ class RobotService final : public QObject
     Q_PROPERTY(QString batteryText READ batteryText NOTIFY robotStatusChanged)
     Q_PROPERTY(double robotMapX READ robotMapX NOTIFY robotStatusChanged)
     Q_PROPERTY(double robotMapY READ robotMapY NOTIFY robotStatusChanged)
-    Q_PROPERTY(int mapPixelWidth READ mapPixelWidth CONSTANT)
-    Q_PROPERTY(int mapPixelHeight READ mapPixelHeight CONSTANT)
+    Q_PROPERTY(int mapPixelWidth READ mapPixelWidth NOTIFY mapChanged)
+    Q_PROPERTY(int mapPixelHeight READ mapPixelHeight NOTIFY mapChanged)
     Q_PROPERTY(bool soundEnabled READ soundEnabled NOTIFY settingsChanged)
     Q_PROPERTY(int soundVolume READ soundVolume NOTIFY settingsChanged)
     Q_PROPERTY(double navigationSpeed READ navigationSpeed NOTIFY settingsChanged)
@@ -86,6 +91,11 @@ public:
     double robotMapY() const;
     int mapPixelWidth() const;
     int mapPixelHeight() const;
+    bool robotLocated() const;
+    QString mapImageId() const;
+    QImage mapImage() const;
+    // The map to show while the robot is not navigating with another one.
+    void pickMap(const QString &name);
     bool soundEnabled() const;
     int soundVolume() const;
     double navigationSpeed() const;
@@ -93,9 +103,9 @@ public:
     Q_INVOKABLE QString t(const QString &key) const;
     Q_INVOKABLE QString roomKeyAt(int index) const;
     Q_INVOKABLE void toggleLanguage();
-    Q_INVOKABLE void selectRoom(const QString &roomKey);
+    Q_INVOKABLE bool selectRoom(const QString &roomKey);
     Q_INVOKABLE void cancelNavigation();
-    Q_INVOKABLE void startDelivery(const QString &roomKey,
+    Q_INVOKABLE bool startDelivery(const QString &roomKey,
                                    const QString &item,
                                    const QString &sender,
                                    const QString &receiver,
@@ -136,6 +146,7 @@ signals:
     void speechReviewChanged();
     void speechQuestionConfirmed(const QString &question);
     void robotStatusChanged();
+    void mapChanged();
     void settingsChanged();
 
 private:
@@ -144,8 +155,12 @@ private:
     void updateQnaBusy();
     void clearQnaResult();
     void sendQnaRequest(const QString &question, const QString &language);
-    QString roomName(const QString &roomKey) const;
-    void publishGoal(const QString &roomKey);
+    void maintainConnection();
+    bool isConnected() const;
+    void publish(const char *topic, const QByteArray &payload, quint8 qos = 0);
+    QString wantedMap() const;
+    void updateShownMap();
+    void setMap(const RobotMap &map);
     void setNavigationMessage(const QString &message);
     void speak(const QString &text);
     void processMqttMessage(const QByteArray &message, const QString &topic);
@@ -168,14 +183,14 @@ private:
     QString m_lastQnaQuestion;
     QString m_lastQnaLanguage;
     double m_batteryPercent = -1;
-    double m_robotX = 0;
-    double m_robotY = 0;
-    double m_robotTheta = 0;
-    int m_mapWidth = 0;
-    int m_mapHeight = 0;
-    double m_mapResolution = 0.05;
-    double m_mapOriginX = -23.371523;
-    double m_mapOriginY = -12.247928;
+    QPointF m_robotPosition;
+    QElapsedTimer m_locationAge; // invalid until the robot reports its position on this map
+    QJsonObject m_robotState;
+    QString m_pickedMap = QStringLiteral("b1_lab_map");
+    RobotMap m_map;
+    RobotMap m_receivedMap;
+    int m_mapRevision = 0;
+    QElapsedTimer m_mapRequestAge;
     bool m_soundEnabled = true;
     int m_soundVolume = 100;
     double m_navigationSpeed = 1.0;
@@ -188,7 +203,6 @@ private:
 
 #ifdef ROBOT_HRI_HAS_QT_MQTT
     QMqttClient *m_mqtt = nullptr;
-    QString m_pendingGoal;
 #endif
 #ifdef ROBOT_HRI_HAS_TTS
     QTextToSpeech *m_tts = nullptr;

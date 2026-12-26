@@ -1,0 +1,20 @@
+{
+  "waypoints": {
+    "wp1": [223, 465],
+    "wp2": [227, 581],
+    "wp3": [223, 678]
+  },
+  "goals": {
+    "Home": [171, 432],
+    "Table 1": [244, 634],
+    "Table 2": [238, 721]
+  },
+  "connections": {
+    "Home": ["wp1"],
+    "wp1": ["Home", "wp2", "wp3"],
+    "wp2": ["wp1", "Table 1"],
+    "Table 1": ["wp2", "wp3"],
+    "wp3": ["Table 1", "Table 2", "wp1"],
+    "Table 2": ["wp3"]
+  }
+}

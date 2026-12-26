@@ -17,8 +17,10 @@ class AppViewModel final : public QObject
     Q_PROPERTY(QString batteryText READ batteryText NOTIFY robotStatusChanged)
     Q_PROPERTY(double robotMapX READ robotMapX NOTIFY robotStatusChanged)
     Q_PROPERTY(double robotMapY READ robotMapY NOTIFY robotStatusChanged)
-    Q_PROPERTY(int mapPixelWidth READ mapPixelWidth CONSTANT)
-    Q_PROPERTY(int mapPixelHeight READ mapPixelHeight CONSTANT)
+    Q_PROPERTY(int mapPixelWidth READ mapPixelWidth NOTIFY mapChanged)
+    Q_PROPERTY(int mapPixelHeight READ mapPixelHeight NOTIFY mapChanged)
+    Q_PROPERTY(bool robotLocated READ robotLocated NOTIFY robotStatusChanged)
+    Q_PROPERTY(QString mapImageId READ mapImageId NOTIFY mapChanged)
 
 public:
     explicit AppViewModel(RobotService *service, QObject *parent = nullptr);
@@ -33,6 +35,8 @@ public:
     double robotMapY() const;
     int mapPixelWidth() const;
     int mapPixelHeight() const;
+    bool robotLocated() const;
+    QString mapImageId() const;
 
     Q_INVOKABLE QString t(const QString &key) const;
     Q_INVOKABLE void toggleLanguage();
@@ -42,6 +46,7 @@ signals:
     void pageChanged();
     void languageChanged();
     void robotStatusChanged();
+    void mapChanged();
 
 private:
     RobotService *m_service;
@@ -108,7 +113,7 @@ private:
 class NavigationViewModel final : public QObject
 {
     Q_OBJECT
-    Q_PROPERTY(QVariantList rooms READ rooms CONSTANT)
+    Q_PROPERTY(QVariantList rooms READ rooms NOTIFY roomsChanged)
     Q_PROPERTY(QString message READ message NOTIFY messageChanged)
     Q_PROPERTY(QString activeRoomKey READ activeRoomKey NOTIFY activeRoomKeyChanged)
     Q_PROPERTY(bool navigating READ navigating NOTIFY navigatingChanged)
@@ -125,6 +130,7 @@ public:
     Q_INVOKABLE void cancel();
 
 signals:
+    void roomsChanged();
     void messageChanged();
     void activeRoomKeyChanged();
     void navigatingChanged();
@@ -262,6 +268,7 @@ signals:
 
 private:
     void load();
+    void pickMap();
     RobotService *m_service;
     QString m_basicMode;
     bool m_soundOn = true;

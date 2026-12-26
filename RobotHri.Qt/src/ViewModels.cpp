@@ -22,6 +22,7 @@ AppViewModel::AppViewModel(RobotService *service, QObject *parent)
     connect(m_service, &RobotService::pageChanged, this, &AppViewModel::pageChanged);
     connect(m_service, &RobotService::languageChanged, this, &AppViewModel::languageChanged);
     connect(m_service, &RobotService::robotStatusChanged, this, &AppViewModel::robotStatusChanged);
+    connect(m_service, &RobotService::mapChanged, this, &AppViewModel::mapChanged);
 }
 
 QString AppViewModel::page() const { return m_service->page(); }
@@ -34,6 +35,8 @@ double AppViewModel::robotMapX() const { return m_service->robotMapX(); }
 double AppViewModel::robotMapY() const { return m_service->robotMapY(); }
 int AppViewModel::mapPixelWidth() const { return m_service->mapPixelWidth(); }
 int AppViewModel::mapPixelHeight() const { return m_service->mapPixelHeight(); }
+bool AppViewModel::robotLocated() const { return m_service->robotLocated(); }
+QString AppViewModel::mapImageId() const { return m_service->mapImageId(); }
 QString AppViewModel::t(const QString &key) const { return m_service->t(key); }
 void AppViewModel::toggleLanguage() { m_service->toggleLanguage(); }
 void AppViewModel::navigate(const QString &page) { setPage(page); }
@@ -78,6 +81,7 @@ void QnaViewModel::speakAnswer() { m_service->speakQnaAnswer(); }
 NavigationViewModel::NavigationViewModel(RobotService *service, QObject *parent)
     : QObject(parent), m_service(service)
 {
+    connect(m_service, &RobotService::mapChanged, this, &NavigationViewModel::roomsChanged);
     connect(m_service, &RobotService::navigationMessageChanged, this, &NavigationViewModel::messageChanged);
     connect(m_service, &RobotService::activeRoomKeyChanged, this, &NavigationViewModel::activeRoomKeyChanged);
     connect(m_service, &RobotService::navigatingChanged, this, &NavigationViewModel::navigatingChanged);
@@ -102,12 +106,10 @@ QString DeliveryViewModel::roomKeyAt(int index) const { return m_service->roomKe
 void DeliveryViewModel::start(const QString &roomKey, const QString &item, const QString &sender,
                               const QString &receiver, const QString &note)
 {
-    m_service->startDelivery(roomKey, item, sender, receiver, note);
-    const bool canDeliver = !roomKey.isEmpty() && !item.trimmed().isEmpty()
-        && !sender.trimmed().isEmpty() && !receiver.trimmed().isEmpty();
-    if (m_delivering != canDeliver)
+    const bool started = m_service->startDelivery(roomKey, item, sender, receiver, note);
+    if (m_delivering != started)
     {
-        m_delivering = canDeliver;
+        m_delivering = started;
         emit deliveringChanged();
     }
 }
@@ -199,7 +201,7 @@ void SetupViewModel::setRoughTerrainSpeed(double value) { if (qFuzzyCompare(m_ro
 void SetupViewModel::setRotationSpeed(double value) { if (qFuzzyCompare(m_rotationSpeed, value)) return; m_rotationSpeed = value; emit rotationSpeedChanged(); }
 void SetupViewModel::setWeightLimitEnabled(bool value) { if (m_weightLimitEnabled == value) return; m_weightLimitEnabled = value; emit weightLimitEnabledChanged(); }
 void SetupViewModel::setVoiceCountdownEnabled(bool value) { if (m_voiceCountdownEnabled == value) return; m_voiceCountdownEnabled = value; emit voiceCountdownEnabledChanged(); }
-void SetupViewModel::setMapB1Selected(bool value) { if (m_mapB1Selected == value) return; m_mapB1Selected = value; emit mapB1SelectedChanged(); }
+void SetupViewModel::setMapB1Selected(bool value) { if (m_mapB1Selected == value) return; m_mapB1Selected = value; pickMap(); emit mapB1SelectedChanged(); }
 void SetupViewModel::setPasswordEnabled(bool value) { if (m_passwordEnabled == value) return; m_passwordEnabled = value; emit passwordEnabledChanged(); }
 void SetupViewModel::setNavigationSpeed(double value) { m_service->setNavigationSpeed(value); }
 
@@ -219,7 +221,13 @@ void SetupViewModel::load()
     m_weightLimitEnabled = saved.value(QStringLiteral("weightLimitEnabled"), false).toBool();
     m_voiceCountdownEnabled = saved.value(QStringLiteral("voiceCountdownEnabled"), false).toBool();
     m_mapB1Selected = saved.value(QStringLiteral("mapB1Selected"), true).toBool();
+    pickMap();
     m_passwordEnabled = saved.value(QStringLiteral("passwordEnabled"), false).toBool();
+}
+
+void SetupViewModel::pickMap()
+{
+    m_service->pickMap(m_mapB1Selected ? QStringLiteral("b1_lab_map") : QStringLiteral("B2_map"));
 }
 
 void SetupViewModel::save()

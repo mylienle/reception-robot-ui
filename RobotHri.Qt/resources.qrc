@@ -21,10 +21,13 @@
         <file alias="i18n/en-US.json">../RobotHri/Resources/Raw/Languages/en-US.json</file>
         <file alias="rag/langgraph_rag_corpus.json">../RobotHri/Resources/Raw/Rag/langgraph_rag_corpus.json</file>
         <file alias="rag/hcmut_seed.json">../RobotHri/Resources/Raw/Rag/hcmut_seed.json</file>
-        <file alias="maps/map_b1.pgm">../RobotHri/Resources/Raw/Maps/map_b1.pgm</file>
-        <file alias="maps/map_b1.yaml">../RobotHri/Resources/Raw/Maps/map_b1.yaml</file>
-        <file alias="maps/map_b2.pgm">../RobotHri/Resources/Raw/Maps/map_b2.pgm</file>
-        <file alias="maps/map_b2.yaml">../RobotHri/Resources/Raw/Maps/map_b2.yaml</file>
+        <file alias="maps/b1_lab_map.pgm">assets/maps/b1_lab_map.pgm</file>
+        <file alias="maps/b1_lab_map.yaml">assets/maps/b1_lab_map.yaml</file>
+        <file alias="maps/b1_lab_map_config_wp.json">assets/maps/b1_lab_map_config_wp.json</file>
+        <file alias="maps/B2_map.pgm">../RobotHri/Resources/Raw/Maps/map_b2.pgm</file>
+        <file alias="maps/B2_map.yaml">assets/maps/B2_map.yaml</file>
+        <file alias="maps/B2_map_config_wp.json">assets/maps/B2_map_config_wp.json</file>
+        <file alias="maps/fablab_new_config_wp.json">assets/maps/fablab_new_config_wp.json</file>
         <file alias="assets/robot_reception.png">../RobotHri/Resources/Images/robot_reception.png</file>
         <file alias="assets/logo_fablab.png">../RobotHri/Resources/Images/logo_fablab.png</file>
         <file alias="assets/icon_mic.png">../RobotHri/Resources/Images/icon_mic.png</file>

@@ -14,6 +14,8 @@
 #include <QJsonDocument>
 #include <QLocale>
 #include <QSettings>
+#include <QTimer>
+#include <QUuid>
 
 #ifdef ROBOT_HRI_HAS_QT_MQTT
 #include <QMqttClient>
@@ -24,19 +26,24 @@
 
 namespace
 {
-constexpr auto BrokerHost = "45.117.177.157";
+// Broker, account and topics of RECEPTION_ADMIN_GUI (Reception_Robot_GUI/mqtt_config.py).
+constexpr auto BrokerHost = "103.179.190.242";
 constexpr quint16 BrokerPort = 1883;
-constexpr auto BrokerClientId = "robothri-qt";
+constexpr auto BrokerUsername = "client";
 constexpr auto BrokerPassword = "viam1234";
 constexpr auto TopicGoal = "robot/goal";
+constexpr auto TopicWaypoints = "robot/waypoints";
 constexpr auto TopicArrival = "robot/arrival";
 constexpr auto TopicLocation = "robot/location";
-constexpr auto TopicBattery = "robot/status/battery";
+constexpr auto TopicBattery = "robot/battery";
+constexpr auto TopicState = "robot/state";
+constexpr auto TopicMapImage = "robot/map_image";
+constexpr auto TopicCommand = "robot/cmd";
 
-QVariantMap room(const QString &key, const QString &translationKey)
-{
-    return {{QStringLiteral("key"), key}, {QStringLiteral("translationKey"), translationKey}};
-}
+constexpr int ConnectionCheckMs = 5000;
+constexpr int LocationTimeoutMs = 3000;
+constexpr int MapRequestIntervalMs = 10000;
+constexpr int MaxRooms = 9;
 }
 
 RobotService::RobotService(QObject *parent)
@@ -49,16 +56,6 @@ RobotService::RobotService(QObject *parent)
         m_language = QStringLiteral("vi");
     }
 
-    m_rooms = {
-        room(QStringLiteral("RoomWaterIntake"), QStringLiteral("nav_room_water_intake")),
-        room(QStringLiteral("RoomChemistryHall"), QStringLiteral("nav_room_chemistry_hall")),
-        room(QStringLiteral("RoomRestroom"), QStringLiteral("nav_room_restroom")),
-        room(QStringLiteral("RoomStairs"), QStringLiteral("nav_room_stairs")),
-        room(QStringLiteral("RoomRoboticsLab"), QStringLiteral("nav_room_robotics_lab")),
-        room(QStringLiteral("RoomElectricalLab"), QStringLiteral("nav_room_electrical_lab")),
-        room(QStringLiteral("RoomHome"), QStringLiteral("nav_room_home"))
-    };
-
     loadTranslations();
     m_navigationMessage = t(QStringLiteral("nav_where_to_go"));
     m_deliveryMessage = t(QStringLiteral("deli_get_ready"));
@@ -67,9 +64,7 @@ RobotService::RobotService(QObject *parent)
     m_soundVolume = settings.value(QStringLiteral("soundVolume"), 100).toInt();
     m_navigationSpeed = settings.value(QStringLiteral("navigationSpeed"), 1.0).toDouble();
 
-    const QImage map(QStringLiteral(":/maps/map_b1.pgm"));
-    m_mapWidth = map.width();
-    m_mapHeight = map.height();
+    setMap(RobotMap::bundled(m_pickedMap));
 
     m_speechReview = new SpeechReviewController(this);
     connect(m_speechReview, &SpeechReviewController::transcriptChanged,
@@ -159,28 +154,26 @@ RobotService::RobotService(QObject *parent)
     m_mqtt = new QMqttClient(this);
     m_mqtt->setHostname(QString::fromLatin1(BrokerHost));
     m_mqtt->setPort(BrokerPort);
-    m_mqtt->setClientId(QString::fromLatin1(BrokerClientId));
-    m_mqtt->setUsername(QString::fromLatin1(BrokerClientId));
+    // The broker drops the older of two clients with the same id, so every run gets its own.
+    m_mqtt->setClientId(QStringLiteral("robothri-qt-%1").arg(QUuid::createUuid().toString().mid(1, 8)));
+    m_mqtt->setUsername(QString::fromLatin1(BrokerUsername));
     m_mqtt->setPassword(QString::fromLatin1(BrokerPassword));
     connect(m_mqtt, &QMqttClient::connected, this, [this]() {
-        m_mqtt->subscribe(QString::fromLatin1(TopicArrival));
-        m_mqtt->subscribe(QString::fromLatin1(TopicLocation));
-        m_mqtt->subscribe(QString::fromLatin1(TopicBattery));
-        if (m_pendingGoal.isEmpty())
+        const auto topics = {TopicArrival, TopicLocation, TopicBattery, TopicState, TopicMapImage};
+        for (const auto topic : topics)
         {
-            return;
+            m_mqtt->subscribe(QString::fromLatin1(topic));
         }
-
-        m_mqtt->publish(QString::fromLatin1(TopicGoal),
-                        QStringLiteral("\"%1\"").arg(m_pendingGoal).toUtf8(),
-                        0,
-                        false);
-        m_pendingGoal.clear();
     });
     connect(m_mqtt, &QMqttClient::messageReceived, this,
             [this](const QByteArray &message, const QMqttTopicName &topic) {
         processMqttMessage(message, topic.name());
     });
+
+    auto *connectionTimer = new QTimer(this);
+    connect(connectionTimer, &QTimer::timeout, this, &RobotService::maintainConnection);
+    connectionTimer->start(ConnectionCheckMs);
+    maintainConnection();
 #endif
 }
 
@@ -239,16 +232,14 @@ QString RobotService::batteryText() const
 {
     return m_batteryPercent < 0 ? QStringLiteral("—") : QStringLiteral("%1%").arg(qRound(m_batteryPercent));
 }
-double RobotService::robotMapX() const
-{
-    return m_mapResolution <= 0 ? 0 : (m_robotX - m_mapOriginX) / m_mapResolution;
-}
-double RobotService::robotMapY() const
-{
-    return m_mapResolution <= 0 ? 0 : m_mapHeight - (m_robotY - m_mapOriginY) / m_mapResolution;
-}
-int RobotService::mapPixelWidth() const { return m_mapWidth; }
-int RobotService::mapPixelHeight() const { return m_mapHeight; }
+double RobotService::robotMapX() const { return m_map.toPixel(m_robotPosition).x(); }
+double RobotService::robotMapY() const { return m_map.toPixel(m_robotPosition).y(); }
+int RobotService::mapPixelWidth() const { return m_map.image().width(); }
+int RobotService::mapPixelHeight() const { return m_map.image().height(); }
+bool RobotService::robotLocated() const { return m_locationAge.isValid(); }
+// Changes with every map, so QML loads the new image instead of the cached one.
+QString RobotService::mapImageId() const { return QStringLiteral("current/%1").arg(m_mapRevision); }
+QImage RobotService::mapImage() const { return m_map.image(); }
 bool RobotService::soundEnabled() const { return m_soundEnabled; }
 int RobotService::soundVolume() const { return m_soundVolume; }
 double RobotService::navigationSpeed() const { return m_navigationSpeed; }
@@ -285,7 +276,7 @@ void RobotService::toggleLanguage()
     QSettings().setValue(QStringLiteral("language"), m_language);
     loadTranslations();
     m_navigationMessage = m_navigating
-        ? t(QStringLiteral("nav_heading_to")).replace(QStringLiteral("{place}"), roomName(m_activeRoomKey))
+        ? t(QStringLiteral("nav_heading_to")).replace(QStringLiteral("{place}"), m_activeRoomKey)
         : t(QStringLiteral("nav_where_to_go"));
     if (!m_deliveryMessage.isEmpty())
     {
@@ -299,21 +290,48 @@ void RobotService::toggleLanguage()
     emit navigationMessageChanged();
 }
 
-void RobotService::selectRoom(const QString &roomKey)
+bool RobotService::selectRoom(const QString &roomKey)
 {
     if (m_navigating || roomKey.isEmpty())
     {
-        return;
+        return false;
+    }
+
+    if (!isConnected())
+    {
+        setNavigationMessage(t(QStringLiteral("nav_mqtt_connect_failed_message")));
+        return false;
+    }
+    if (m_map.name() != wantedMap())
+    {
+        setNavigationMessage(t(QStringLiteral("nav_map_loading")));
+        return false;
+    }
+    if (!m_locationAge.isValid() || m_locationAge.hasExpired(LocationTimeoutMs))
+    {
+        setNavigationMessage(t(QStringLiteral("nav_map_waiting_pose")));
+        return false;
+    }
+    const QJsonArray route = m_map.route(m_robotPosition, roomKey);
+    if (route.isEmpty())
+    {
+        setNavigationMessage(t(QStringLiteral("nav_no_route")).replace(QStringLiteral("{place}"), roomKey));
+        return false;
     }
 
     m_navigating = true;
     m_activeRoomKey = roomKey;
-    setNavigationMessage(t(QStringLiteral("nav_heading_to")).replace(QStringLiteral("{place}"), roomName(roomKey)));
+    setNavigationMessage(t(QStringLiteral("nav_heading_to")).replace(QStringLiteral("{place}"), roomKey));
     emit navigatingChanged();
     emit activeRoomKeyChanged();
-    publishGoal(roomKey);
+    // The robot drives by robot/waypoints. Send it once and never queue it: the robot may have
+    // moved by the time an old route is delivered.
+    publish(TopicWaypoints, QJsonDocument(route).toJson());
+    publish(TopicGoal, QStringLiteral("\"%1\"").arg(roomKey).toUtf8());
+    return true;
 }
 
+// Like the Admin GUI, this only stops waiting for the arrival. The robot has no topic to cancel a route.
 void RobotService::cancelNavigation()
 {
     if (!m_navigating)
@@ -326,9 +344,10 @@ void RobotService::cancelNavigation()
     setNavigationMessage(t(QStringLiteral("nav_where_to_go")));
     emit navigatingChanged();
     emit activeRoomKeyChanged();
+    updateShownMap();
 }
 
-void RobotService::startDelivery(const QString &roomKey,
+bool RobotService::startDelivery(const QString &roomKey,
                                   const QString &item,
                                   const QString &sender,
                                   const QString &receiver,
@@ -339,12 +358,14 @@ void RobotService::startDelivery(const QString &roomKey,
     {
         m_deliveryMessage = t(QStringLiteral("deli_required_fields_message"));
         emit deliveryMessageChanged();
-        return;
+        return false;
     }
 
-    m_deliveryMessage = t(QStringLiteral("deli_delivering_now"));
+    // When the robot cannot go, the navigation message says why.
+    const bool started = selectRoom(roomKey);
+    m_deliveryMessage = started ? t(QStringLiteral("deli_delivering_now")) : m_navigationMessage;
     emit deliveryMessageChanged();
-    selectRoom(roomKey);
+    return started;
 }
 
 void RobotService::finishDelivery()
@@ -629,39 +650,101 @@ void RobotService::loadTranslations()
     m_translations = document.object();
 }
 
-QString RobotService::roomName(const QString &roomKey) const
-{
-    for (const QVariant &value : m_rooms)
-    {
-        const QVariantMap item = value.toMap();
-        if (item.value(QStringLiteral("key")).toString() == roomKey)
-        {
-            return t(item.value(QStringLiteral("translationKey")).toString());
-        }
-    }
-    return roomKey;
-}
-
-void RobotService::publishGoal(const QString &roomKey)
+void RobotService::maintainConnection()
 {
 #ifdef ROBOT_HRI_HAS_QT_MQTT
     if (m_mqtt->state() == QMqttClient::Connected)
     {
-        m_mqtt->publish(QString::fromLatin1(TopicGoal),
-                        QStringLiteral("\"%1\"").arg(roomKey).toUtf8(),
-                        0,
-                        false);
+        updateShownMap(); // asks again for a map image that has not arrived
         return;
     }
 
-    m_pendingGoal = roomKey;
-    if (m_mqtt->state() == QMqttClient::Disconnected)
+    if (m_mqtt->state() == QMqttClient::Connecting)
     {
-        m_mqtt->connectToHost();
+        m_mqtt->disconnectFromHost();
     }
-#else
-    Q_UNUSED(roomKey)
+    m_mqtt->connectToHost();
 #endif
+}
+
+bool RobotService::isConnected() const
+{
+#ifdef ROBOT_HRI_HAS_QT_MQTT
+    return m_mqtt->state() == QMqttClient::Connected;
+#else
+    return false;
+#endif
+}
+
+void RobotService::publish(const char *topic, const QByteArray &payload, quint8 qos)
+{
+#ifdef ROBOT_HRI_HAS_QT_MQTT
+    m_mqtt->publish(QString::fromLatin1(topic), payload, qos, false);
+#else
+    Q_UNUSED(topic)
+    Q_UNUSED(payload)
+    Q_UNUSED(qos)
+#endif
+}
+
+void RobotService::pickMap(const QString &name)
+{
+    m_pickedMap = name;
+    updateShownMap();
+}
+
+QString RobotService::wantedMap() const
+{
+    const QString state = m_robotState.value(QStringLiteral("state")).toString();
+    const QString running = m_robotState.value(QStringLiteral("map")).toString();
+    const bool active = state == QStringLiteral("starting") || state == QStringLiteral("running")
+        || state == QStringLiteral("stopping");
+    if (active && !running.isEmpty()
+        && m_robotState.value(QStringLiteral("mode")).toString() == QStringLiteral("nav"))
+    {
+        return running;
+    }
+    return m_pickedMap;
+}
+
+void RobotService::updateShownMap()
+{
+    const QString wanted = wantedMap();
+    if (m_navigating || wanted == m_map.name())
+    {
+        return;
+    }
+
+    if (RobotMap::isBundled(wanted))
+    {
+        setMap(RobotMap::bundled(wanted));
+    }
+    else if (m_receivedMap.name() == wanted)
+    {
+        setMap(m_receivedMap);
+    }
+    else if (isConnected() && (!m_mapRequestAge.isValid() || m_mapRequestAge.hasExpired(MapRequestIntervalMs)))
+    {
+        m_mapRequestAge.start();
+        const QJsonObject command = {{QStringLiteral("cmd"), QStringLiteral("get_map")},
+                                     {QStringLiteral("map"), wanted}};
+        publish(TopicCommand, QJsonDocument(command).toJson(QJsonDocument::Compact), 1);
+    }
+}
+
+void RobotService::setMap(const RobotMap &map)
+{
+    m_map = map;
+    ++m_mapRevision;
+    m_locationAge.invalidate(); // metres on the previous map mean another place here
+    m_rooms.clear();
+    const QStringList goals = map.goalNames().mid(0, MaxRooms);
+    for (const QString &goal : goals)
+    {
+        m_rooms.append(QVariantMap{{QStringLiteral("key"), goal}, {QStringLiteral("name"), goal}});
+    }
+    emit mapChanged();
+    emit robotStatusChanged();
 }
 
 void RobotService::speak(const QString &text)
@@ -687,8 +770,13 @@ void RobotService::processMqttMessage(const QByteArray &message, const QString &
     const QByteArray trimmed = message.trimmed();
     if (topic == QString::fromLatin1(TopicBattery))
     {
-        bool ok = false;
-        const double percent = QString::fromUtf8(trimmed).toDouble(&ok);
+        // {"battery": 87}, {"percentage": 87} or 87
+        const QJsonObject battery = QJsonDocument::fromJson(trimmed).object();
+        const QJsonValue value = battery.contains(QStringLiteral("battery"))
+            ? battery.value(QStringLiteral("battery"))
+            : battery.value(QStringLiteral("percentage"));
+        bool ok = value.isDouble();
+        const double percent = ok ? value.toDouble() : QString::fromUtf8(trimmed).toDouble(&ok);
         if (ok)
         {
             m_batteryPercent = qBound(0.0, percent, 100.0);
@@ -700,25 +788,54 @@ void RobotService::processMqttMessage(const QByteArray &message, const QString &
     if (topic == QString::fromLatin1(TopicLocation))
     {
         const QJsonObject location = QJsonDocument::fromJson(trimmed).object();
-        if (!location.isEmpty())
+        const QJsonValue x = location.value(QStringLiteral("x"));
+        const QJsonValue y = location.value(QStringLiteral("y"));
+        if (x.isDouble() && y.isDouble())
         {
-            m_robotX = location.value(QStringLiteral("x")).toDouble(m_robotX);
-            m_robotY = location.value(QStringLiteral("y")).toDouble(m_robotY);
-            m_robotTheta = location.value(QStringLiteral("theta")).toDouble(m_robotTheta);
+            m_robotPosition = QPointF(x.toDouble(), y.toDouble());
+            m_locationAge.start();
             emit robotStatusChanged();
         }
         return;
     }
 
-    if (topic == QString::fromLatin1(TopicArrival)
+    if (topic == QString::fromLatin1(TopicState))
+    {
+        const QJsonObject state = QJsonDocument::fromJson(trimmed).object();
+        // Offline: keep the last known map.
+        if (!state.isEmpty() && state.value(QStringLiteral("state")).toString() != QStringLiteral("offline"))
+        {
+            m_robotState = state;
+            updateShownMap();
+        }
+        return;
+    }
+
+    if (topic == QString::fromLatin1(TopicMapImage))
+    {
+        const RobotMap map = RobotMap::fromMessage(QJsonDocument::fromJson(trimmed).object());
+        if (map.isValid())
+        {
+            m_receivedMap = map;
+            if (map.name() == m_map.name() && !RobotMap::isBundled(map.name()))
+            {
+                setMap(map); // scanned again under the same name
+            }
+            updateShownMap();
+        }
+        return;
+    }
+
+    if (topic == QString::fromLatin1(TopicArrival) && m_navigating
         && QString::fromUtf8(trimmed).remove(QLatin1Char('"')).compare(QStringLiteral("true"), Qt::CaseInsensitive) == 0)
     {
-        const QString destination = roomName(m_activeRoomKey);
+        const QString destination = m_activeRoomKey;
         m_navigating = false;
         m_activeRoomKey.clear();
         setNavigationMessage(t(QStringLiteral("nav_arrived_ready")).replace(QStringLiteral("{place}"), destination));
         emit navigatingChanged();
         emit activeRoomKeyChanged();
+        updateShownMap();
     }
 }
 

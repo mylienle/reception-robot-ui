@@ -1,0 +1,48 @@
+{
+  "waypoints": {
+    "wp1": [816, 759],
+    "wp2": [814, 498],
+    "wp3": [870, 439],
+    "wp4": [869, 483],
+    "wp5": [859, 277],
+    "wp9": [799, 276],
+    "wp11": [548, 765],
+    "wp12": [857, 348],
+    "wp13": [752, 275],
+    "wp14": [622, 763],
+    "Href": [857, 348]
+  },
+  "goals": {
+    "Table_1": [869, 461],
+    "Restroom": [724, 476],
+    "Water intake": [751, 234],
+    "Home": [835, 347],
+    "Chemistry hall": [860, 237],
+    "Robotics lab": [464, 767],
+    "Stairs": [821, 700],
+    "Table2": [938, 279]
+  },
+  "connections": {
+    "wp1": ["wp14", "wp2", "Stairs"],
+    "wp2": ["wp1", "wp4", "Stairs"],
+    "wp3": ["wp12", "Table_1"],
+    "wp4": ["Table_1", "wp2", "Restroom"],
+    "wp5": [ "wp12", "Chemistry hall","Table2"],
+    "wp9": ["wp5", "wp13", "Chemistry hall"],
+    "wp11": ["wp14", "Robotics lab"],
+    "wp12": ["wp3", "wp5", "Home"],
+    "wp13": ["wp9", "wp5", "Water intake"],
+    "wp14": ["wp11", "wp1"],
+    
+    "Restroom": ["wp4"],
+    "Water intake": ["wp13", "Chemistry hall"],
+    "Home": ["wp12"],
+    "Chemistry hall": ["wp5", "wp12", "Water intake"],
+    "Robotics lab": ["wp11"],
+    "Stairs": ["wp1", "wp2"],
+    "Table2": ["wp5"],
+    "Table_1": ["wp3", "wp4"]
+  },
+  "hidden_waypoints": [],
+  "route_excluded_waypoints": []
+}

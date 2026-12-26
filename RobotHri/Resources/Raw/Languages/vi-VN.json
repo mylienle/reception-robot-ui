@@ -56,6 +56,8 @@
   "nav_map_close": "Đóng",
   "nav_map_pan_hint": "Kéo để di chuyển. Chụm hai ngón hoặc lăn chuột để phóng to/thu nhỏ. Tọa độ cập nhật qua MQTT.",
   "nav_map_waiting_pose": "Đang chờ vị trí từ robot (MQTT)…",
+  "nav_map_loading": "Đang tải bản đồ robot đang dùng. Vui lòng thử lại sau vài giây.",
+  "nav_no_route": "Không tìm được đường đến {place}.",
 
   "lab_title": "Phòng Lab",
   "lab_home": "Trang chủ",

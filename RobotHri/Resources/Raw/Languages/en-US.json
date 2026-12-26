@@ -49,6 +49,8 @@
   "nav_map_close": "Close",
   "nav_map_pan_hint": "Drag to pan. Pinch or mouse wheel to zoom. Pose updates from MQTT.",
   "nav_map_waiting_pose": "Waiting for position from robot (MQTT)…",
+  "nav_map_loading": "Loading the map the robot is using. Please try again in a few seconds.",
+  "nav_no_route": "No route to {place}.",
 
   "nav_room_home_2": "Home 2",
   "nav_room_lib": "Library",

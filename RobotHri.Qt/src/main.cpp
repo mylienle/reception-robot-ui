@@ -20,7 +20,7 @@ int main(int argc, char *argv[])
     LabViewModel labViewModel(&robotService);
     SetupViewModel setupViewModel(&robotService);
     QQmlApplicationEngine engine;
-    engine.addImageProvider(QStringLiteral("robotmap"), new RobotMapImageProvider());
+    engine.addImageProvider(QStringLiteral("robotmap"), new RobotMapImageProvider(&robotService));
     engine.rootContext()->setContextProperty(QStringLiteral("app"), &appViewModel);
     engine.rootContext()->setContextProperty(QStringLiteral("qnaVm"), &qnaViewModel);
     engine.rootContext()->setContextProperty(QStringLiteral("navigationVm"), &navigationViewModel);

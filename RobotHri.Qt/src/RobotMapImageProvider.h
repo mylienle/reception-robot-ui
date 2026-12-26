@@ -2,12 +2,14 @@
 
 #include <QQuickImageProvider>
 
+class RobotService;
+
 class RobotMapImageProvider final : public QQuickImageProvider
 {
 public:
-    RobotMapImageProvider();
+    explicit RobotMapImageProvider(const RobotService *service);
     QImage requestImage(const QString &id, QSize *size, const QSize &requestedSize) override;
 
 private:
-    QImage m_map;
+    const RobotService *m_service;
 };
