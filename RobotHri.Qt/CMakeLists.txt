@@ -8,6 +8,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
+option(ROBOT_HRI_WITH_REMOTE_SPEECH "Record WAV and transcribe on a laptop" OFF)
 option(ROBOT_HRI_WITH_MQTT "Build MQTT robot communication when QtMqtt is installed" ON)
 option(ROBOT_HRI_WITH_VOSK "Build offline Vosk speech recognition when its ARM library is supplied" OFF)
 
@@ -15,9 +16,13 @@ find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Core Gui Qml Quick QuickContro
 find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 Network)
 
 set(ROBOT_HRI_QT_SOURCES
+    src/LaptopSpeechRecognizer.cpp
+    src/LaptopSpeechRecognizer.h
     src/main.cpp
     src/RobotService.cpp
     src/RobotService.h
+    src/SpeechReviewController.cpp
+    src/SpeechReviewController.h
     src/ViewModels.cpp
     src/ViewModels.h
     src/GeminiQnaService.cpp
@@ -49,6 +54,15 @@ if(ROBOT_HRI_WITH_MQTT)
     else()
         message(WARNING "QtMqtt is not installed. The UI will run, but robot/goal publishing is disabled.")
     endif()
+endif()
+
+if(ROBOT_HRI_WITH_REMOTE_SPEECH)
+    if(NOT QT_VERSION_MAJOR EQUAL 5)
+        message(FATAL_ERROR "Laptop microphone capture currently targets Qt 5 on TX2.")
+    endif()
+    find_package(Qt5 REQUIRED COMPONENTS Multimedia)
+    target_link_libraries(RobotHriQt PRIVATE Qt5::Multimedia)
+    target_compile_definitions(RobotHriQt PRIVATE ROBOT_HRI_HAS_REMOTE_SPEECH=1)
 endif()
 
 if(ROBOT_HRI_WITH_VOSK)

@@ -52,23 +52,54 @@ class QnaViewModel final : public QObject
     Q_OBJECT
     Q_PROPERTY(QString prompt READ prompt NOTIFY promptChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    Q_PROPERTY(QString qnaAnswer READ qnaAnswer NOTIFY qnaResultChanged)
+    Q_PROPERTY(QString qnaError READ qnaError NOTIFY qnaResultChanged)
+    Q_PROPERTY(bool qnaRequestActive READ qnaRequestActive NOTIFY qnaResultChanged)
     Q_PROPERTY(bool listening READ listening NOTIFY listeningChanged)
+    Q_PROPERTY(bool speechCancellable READ speechCancellable NOTIFY speechCancellableChanged)
+    Q_PROPERTY(QString speechTranscript READ speechTranscript NOTIFY speechTranscriptChanged)
+    Q_PROPERTY(bool speechReviewActive READ speechReviewActive NOTIFY speechReviewChanged)
+    Q_PROPERTY(int speechReviewSeconds READ speechReviewSeconds NOTIFY speechReviewChanged)
+    Q_PROPERTY(bool speechReviewPaused READ speechReviewPaused NOTIFY speechReviewChanged)
+    Q_PROPERTY(QString speechConfirmedQuestion READ speechConfirmedQuestion NOTIFY speechReviewChanged)
 
 public:
     explicit QnaViewModel(RobotService *service, QObject *parent = nullptr);
 
     QString prompt() const;
     bool busy() const;
+    QString qnaAnswer() const;
+    QString qnaError() const;
+    bool qnaRequestActive() const;
     bool listening() const;
+    bool speechCancellable() const;
+    QString speechTranscript() const;
+    bool speechReviewActive() const;
+    int speechReviewSeconds() const;
+    bool speechReviewPaused() const;
+    QString speechConfirmedQuestion() const;
 
     Q_INVOKABLE void ask(const QString &question);
+    Q_INVOKABLE void cancelQnaRequest();
+    Q_INVOKABLE void retryQnaRequest();
     Q_INVOKABLE void toggleListening();
+    Q_INVOKABLE void cancelSpeech();
+    Q_INVOKABLE void setSpeechTranscript(const QString &text);
+    Q_INVOKABLE void noteSpeechReviewActivity();
+    Q_INVOKABLE void setSpeechReviewPaused(bool paused);
+    Q_INVOKABLE void confirmSpeechReview();
+    Q_INVOKABLE void cancelSpeechReview();
+    Q_INVOKABLE void rerecordSpeech();
     Q_INVOKABLE void speakAnswer();
 
 signals:
     void promptChanged();
     void busyChanged();
+    void qnaResultChanged();
     void listeningChanged();
+    void speechCancellableChanged();
+    void speechTranscriptChanged();
+    void speechReviewChanged();
 
 private:
     RobotService *m_service;

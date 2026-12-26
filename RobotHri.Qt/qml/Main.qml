@@ -121,78 +121,7 @@ ApplicationWindow {
                 }
             }
 
-            Item {
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 12
-                    anchors.topMargin: 8
-                    anchors.rightMargin: 12
-                    anchors.bottomMargin: 10
-                    spacing: 0
-                    HeaderBar { title: window.text("qna_title"); Layout.fillWidth: true }
-
-                    Item {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        Column {
-                            anchors.top: parent.top
-                            anchors.topMargin: 18
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            spacing: 18
-
-                            Card {
-                                width: 220
-                                height: 220
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                Image {
-                                    source: "qrc:/assets/robot_reception.png"
-                                    width: 120
-                                    height: 120
-                                    anchors.centerIn: parent
-                                    fillMode: Image.PreserveAspectFit
-                                }
-                            }
-
-                            Rectangle {
-                                width: Math.min(620, window.width - 160)
-                                height: promptText.implicitHeight + 28
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                radius: 20
-                                color: theme.border
-                                Text {
-                                    id: promptText
-                                    anchors.centerIn: parent
-                                    width: parent.width - 40
-                                    text: qnaVm.prompt
-                                    color: theme.primary
-                                    font.pixelSize: 18
-                                    horizontalAlignment: Text.AlignHCenter
-                                    wrapMode: Text.WordWrap
-                                }
-                            }
-                        }
-                    }
-
-                    Rectangle {
-                        Layout.preferredWidth: 84
-                        Layout.preferredHeight: 84
-                        Layout.alignment: Qt.AlignHCenter
-                        radius: 42
-                        color: qnaVm.listening ? theme.danger : theme.primary
-                        Image { source: "qrc:/assets/icon_mic.png"; width: 46; height: 46; anchors.centerIn: parent; fillMode: Image.PreserveAspectFit }
-                        MouseArea { anchors.fill: parent; onClicked: qnaVm.toggleListening() }
-                    }
-
-                    Row {
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.topMargin: 12
-                        Layout.bottomMargin: 14
-                        spacing: 16
-                        Text { text: "\uE15D"; font.family: "Segoe Fluent Icons"; font.pixelSize: 18; color: theme.primary }
-                        Text { text: "AIko is ready"; font.pixelSize: 16; color: theme.textMuted }
-                    }
-                }
-            }
+            SpeechReviewPage { }
 
             Item {
                 ColumnLayout {

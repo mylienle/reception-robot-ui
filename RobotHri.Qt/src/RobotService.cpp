@@ -1,5 +1,9 @@
 #include "RobotService.h"
 #include "GeminiQnaService.h"
+#include "SpeechReviewController.h"
+#ifdef ROBOT_HRI_HAS_REMOTE_SPEECH
+#include "LaptopSpeechRecognizer.h"
+#endif
 #ifdef ROBOT_HRI_HAS_VOSK
 #include "VoskSpeechRecognizer.h"
 #endif
@@ -67,14 +71,71 @@ RobotService::RobotService(QObject *parent)
     m_mapWidth = map.width();
     m_mapHeight = map.height();
 
+    m_speechReview = new SpeechReviewController(this);
+    connect(m_speechReview, &SpeechReviewController::transcriptChanged,
+            this, &RobotService::speechTranscriptChanged);
+    connect(m_speechReview, &SpeechReviewController::changed,
+            this, &RobotService::speechReviewChanged);
+    connect(m_speechReview, &SpeechReviewController::questionConfirmed, this, [this](const QString &question) {
+        if (m_page == QStringLiteral("qna")) emit speechQuestionConfirmed(question);
+    });
+
+#ifdef ROBOT_HRI_HAS_REMOTE_SPEECH
+    m_laptopSpeech = new LaptopSpeechRecognizer(this);
+    connect(m_laptopSpeech, &LaptopSpeechRecognizer::transcriptReady,
+            this, &RobotService::beginSpeechReview);
+    connect(m_laptopSpeech, &LaptopSpeechRecognizer::listeningChanged,
+            this, &RobotService::listeningChanged);
+    connect(m_laptopSpeech, &LaptopSpeechRecognizer::busyChanged,
+            this, &RobotService::updateQnaBusy);
+    connect(m_laptopSpeech, &LaptopSpeechRecognizer::cancellableChanged,
+            this, &RobotService::speechCancellableChanged);
+    connect(m_laptopSpeech, &LaptopSpeechRecognizer::statusChanged, this, [this](const QString &message) {
+        if (m_acceptSpeechTranscript && m_page == QStringLiteral("qna") && !message.isEmpty()) {
+            m_qnaPrompt = listening()
+                ? (m_language == QStringLiteral("vi")
+                    ? QStringLiteral("Đang ghi âm. Nói câu hỏi, sau đó nhấn microphone lần nữa để kiểm tra.")
+                    : QStringLiteral("Recording. Speak, then tap the microphone again to review."))
+                : message;
+            emit qnaPromptChanged();
+        }
+    });
+    connect(m_laptopSpeech, &LaptopSpeechRecognizer::error, this, [this](const QString &message) {
+        if (!m_acceptSpeechTranscript || m_page != QStringLiteral("qna")) return;
+        m_acceptSpeechTranscript = false;
+        updateQnaBusy();
+        m_qnaPrompt = message;
+        emit qnaPromptChanged();
+    });
+#endif
     m_qna = new GeminiQnaService(this);
     connect(m_qna, &GeminiQnaService::answerReady, this, [this](const QString &answer) {
-        m_qnaBusy = false;
-        m_qnaPrompt = answer;
-        emit qnaBusyChanged();
+        if (!m_qnaRequestActive || m_page != QStringLiteral("qna")) return;
+        m_qnaRequestActive = false;
+        m_qnaAnswer = answer;
+        m_qnaError.clear();
+        m_qnaPrompt = m_language == QStringLiteral("vi")
+            ? QStringLiteral("Đã nhận câu trả lời.")
+            : QStringLiteral("Answer received.");
+        updateQnaBusy();
+        emit qnaResultChanged();
         emit qnaPromptChanged();
         speak(answer);
     });
+    connect(m_qna, &GeminiQnaService::error, this, [this](const QString &message) {
+        if (!m_qnaRequestActive || m_page != QStringLiteral("qna")) return;
+        m_qnaRequestActive = false;
+        m_qnaAnswer.clear();
+        m_qnaError = message;
+        m_qnaPrompt = m_language == QStringLiteral("vi")
+            ? QStringLiteral("Chưa nhận được câu trả lời. Bạn có thể thử lại.")
+            : QStringLiteral("No answer received. You can retry.");
+        updateQnaBusy();
+        emit qnaResultChanged();
+        emit qnaPromptChanged();
+    });
+    // Confirmation is the only automatic dispatch point for recorded questions.
+    connect(this, &RobotService::speechQuestionConfirmed, this, &RobotService::askQuestion);
 
 #ifdef ROBOT_HRI_HAS_TTS
     m_tts = new QTextToSpeech(this);
@@ -83,10 +144,11 @@ RobotService::RobotService(QObject *parent)
 
 #ifdef ROBOT_HRI_HAS_VOSK
     m_vosk = new VoskSpeechRecognizer(this);
-    connect(m_vosk, &VoskSpeechRecognizer::transcriptReady, this, [this](const QString &text) {
-        askQuestion(text);
-    });
+    connect(m_vosk, &VoskSpeechRecognizer::transcriptReady,
+            this, &RobotService::beginSpeechReview);
     connect(m_vosk, &VoskSpeechRecognizer::error, this, [this](const QString &message) {
+        if (!m_acceptSpeechTranscript || m_page != QStringLiteral("qna")) return;
+        m_acceptSpeechTranscript = false;
         m_qnaPrompt = message;
         emit qnaPromptChanged();
     });
@@ -131,6 +193,7 @@ void RobotService::setPage(const QString &page)
         return;
     }
 
+    if (m_page == QStringLiteral("qna") && page != QStringLiteral("qna")) cancelSpeech();
     m_page = page;
     emit pageChanged();
 }
@@ -144,9 +207,29 @@ bool RobotService::navigating() const { return m_navigating; }
 QString RobotService::deliveryMessage() const { return m_deliveryMessage; }
 QString RobotService::qnaPrompt() const { return m_qnaPrompt; }
 bool RobotService::qnaBusy() const { return m_qnaBusy; }
+QString RobotService::qnaAnswer() const { return m_qnaAnswer; }
+QString RobotService::qnaError() const { return m_qnaError; }
+bool RobotService::qnaRequestActive() const { return m_qnaRequestActive; }
+bool RobotService::speechCancellable() const
+{
+#ifdef ROBOT_HRI_HAS_REMOTE_SPEECH
+    return m_laptopSpeech != nullptr && m_laptopSpeech->isCancellable();
+#else
+    return false;
+#endif
+}
+
+QString RobotService::speechTranscript() const { return m_speechReview->transcript(); }
+bool RobotService::speechReviewActive() const { return m_speechReview->isActive(); }
+int RobotService::speechReviewSeconds() const { return m_speechReview->secondsRemaining(); }
+bool RobotService::speechReviewPaused() const { return m_speechReview->isPaused(); }
+QString RobotService::speechConfirmedQuestion() const { return m_speechReview->confirmedQuestion(); }
+
 bool RobotService::listening() const
 {
-#ifdef ROBOT_HRI_HAS_VOSK
+#ifdef ROBOT_HRI_HAS_REMOTE_SPEECH
+    return m_laptopSpeech != nullptr && m_laptopSpeech->isListening();
+#elif defined(ROBOT_HRI_HAS_VOSK)
     return m_vosk != nullptr && m_vosk->isListening();
 #else
     return false;
@@ -197,6 +280,7 @@ QString RobotService::roomKeyAt(int index) const
 
 void RobotService::toggleLanguage()
 {
+    cancelSpeech();
     m_language = m_language == QStringLiteral("vi") ? QStringLiteral("en") : QStringLiteral("vi");
     QSettings().setValue(QStringLiteral("language"), m_language);
     loadTranslations();
@@ -208,6 +292,8 @@ void RobotService::toggleLanguage()
         m_deliveryMessage = t(QStringLiteral("deli_get_ready"));
         emit deliveryMessageChanged();
     }
+    m_qnaPrompt = t(QStringLiteral("qna_tap_microphone"));
+    emit qnaPromptChanged();
     ++m_languageRevision;
     emit languageChanged();
     emit navigationMessageChanged();
@@ -268,23 +354,164 @@ void RobotService::finishDelivery()
     cancelNavigation();
 }
 
+void RobotService::updateQnaBusy()
+{
+    bool busy = m_qnaRequestActive;
+#ifdef ROBOT_HRI_HAS_REMOTE_SPEECH
+    busy = busy || (m_laptopSpeech != nullptr && m_laptopSpeech->isBusy());
+#endif
+    if (m_qnaBusy == busy) return;
+    m_qnaBusy = busy;
+    emit qnaBusyChanged();
+}
+
+void RobotService::clearQnaResult()
+{
+    m_qnaAnswer.clear();
+    m_qnaError.clear();
+    m_lastQnaQuestion.clear();
+    m_lastQnaLanguage.clear();
+    emit qnaResultChanged();
+}
+
 void RobotService::askQuestion(const QString &question)
 {
-    if (m_qnaBusy || question.trimmed().isEmpty())
-    {
+    const QString cleaned = question.trimmed();
+    if (m_page != QStringLiteral("qna") || m_qnaBusy || listening() || cleaned.isEmpty()) return;
+    // Preserve the confirmation boundary for callers of the existing public API.
+    if (m_speechReview->isActive()) {
+        m_speechReview->setTranscript(question);
+        m_speechReview->confirm();
         return;
     }
+    if (m_speechReview->confirmedQuestion() != cleaned) {
+        m_speechReview->begin(question);
+        m_speechReview->confirm();
+        return;
+    }
+    sendQnaRequest(cleaned, m_language);
+}
 
-    m_qnaBusy = true;
-    m_qnaPrompt = t(QStringLiteral("qna_finding_answer"));
-    emit qnaBusyChanged();
+void RobotService::sendQnaRequest(const QString &question, const QString &language)
+{
+    if (m_qnaRequestActive || !m_qna) return;
+    const quint64 generation = ++m_qnaGeneration;
+    m_lastQnaQuestion = question;
+    m_lastQnaLanguage = language;
+    m_qnaAnswer.clear();
+    m_qnaError.clear();
+    m_qnaRequestActive = true;
+    m_qnaPrompt = m_language == QStringLiteral("vi")
+        ? QStringLiteral("Đang tìm câu trả lời trên laptop...")
+        : QStringLiteral("Finding an answer on the laptop...");
+    updateQnaBusy();
+    emit qnaResultChanged();
     emit qnaPromptChanged();
-    m_qna->ask(question, m_language);
+    if (!m_qnaRequestActive || generation != m_qnaGeneration || m_page != QStringLiteral("qna")) return;
+    m_qna->askRemote(question, language);
+}
+
+void RobotService::cancelQnaRequest()
+{
+    if (!m_qnaRequestActive) return;
+    ++m_qnaGeneration;
+    m_qnaRequestActive = false;
+    m_qna->cancel();
+    m_qnaAnswer.clear();
+    m_qnaError = m_language == QStringLiteral("vi")
+        ? QStringLiteral("Đã dừng chờ câu trả lời. Bạn có thể gửi lại câu hỏi.")
+        : QStringLiteral("Stopped waiting for an answer. You can retry this question.");
+    m_qnaPrompt = m_language == QStringLiteral("vi")
+        ? QStringLiteral("Đã hủy yêu cầu trả lời.")
+        : QStringLiteral("Answer request cancelled.");
+    updateQnaBusy();
+    emit qnaResultChanged();
+    emit qnaPromptChanged();
+}
+
+void RobotService::retryQnaRequest()
+{
+    if (m_page != QStringLiteral("qna") || m_qnaBusy || listening()
+        || m_lastQnaQuestion.isEmpty() || m_lastQnaLanguage != m_language) return;
+    sendQnaRequest(m_lastQnaQuestion, m_lastQnaLanguage);
+}
+
+void RobotService::cancelSpeech()
+{
+    m_acceptSpeechTranscript = false;
+    cancelSpeechReview();
+#ifdef ROBOT_HRI_HAS_REMOTE_SPEECH
+    if (m_laptopSpeech != nullptr) m_laptopSpeech->cancel();
+#elif defined(ROBOT_HRI_HAS_VOSK)
+    if (m_vosk != nullptr && m_vosk->isListening()) m_vosk->stop();
+#endif
+}
+
+void RobotService::beginSpeechReview(const QString &text)
+{
+    if (!m_acceptSpeechTranscript || m_page != QStringLiteral("qna")) return;
+    m_acceptSpeechTranscript = false;
+    m_speechReview->begin(text);
+    m_qnaPrompt = m_language == QStringLiteral("vi")
+        ? QStringLiteral("Kiểm tra lại nội dung bên dưới trước khi xác nhận.")
+        : QStringLiteral("Review the text below before confirming.");
+    emit qnaPromptChanged();
+}
+
+void RobotService::setSpeechTranscript(const QString &text)
+{
+    m_speechReview->setTranscript(text);
+}
+
+void RobotService::noteSpeechReviewActivity()
+{
+    m_speechReview->noteActivity();
+}
+
+void RobotService::setSpeechReviewPaused(bool paused)
+{
+    m_speechReview->setPaused(paused);
+}
+
+void RobotService::confirmSpeechReview()
+{
+    m_speechReview->confirm();
+}
+
+void RobotService::cancelSpeechReview()
+{
+    cancelQnaRequest();
+    clearQnaResult();
+    m_speechReview->cancel();
+    m_qnaPrompt = m_language == QStringLiteral("vi")
+        ? QStringLiteral("Đã hủy. Nhấn microphone để ghi âm câu hỏi.")
+        : QStringLiteral("Cancelled. Tap the microphone to record your question.");
+    emit qnaPromptChanged();
+}
+
+void RobotService::rerecordSpeech()
+{
+    if (m_qnaBusy || listening()) return;
+    clearQnaResult();
+    m_speechReview->clear();
+    toggleListening();
 }
 
 void RobotService::toggleListening()
 {
-#ifdef ROBOT_HRI_HAS_VOSK
+    if (m_page != QStringLiteral("qna")) return;
+#ifdef ROBOT_HRI_HAS_REMOTE_SPEECH
+    if (!m_laptopSpeech) return;
+    if (m_laptopSpeech->isListening()) {
+        m_laptopSpeech->stop();
+        return;
+    }
+    if (m_qnaBusy || m_laptopSpeech->isBusy()) return;
+    clearQnaResult();
+    m_speechReview->clear();
+    m_acceptSpeechTranscript = true;
+    m_laptopSpeech->start(m_language);
+#elif defined(ROBOT_HRI_HAS_VOSK)
     if (m_vosk == nullptr)
     {
         return;
@@ -294,6 +521,9 @@ void RobotService::toggleListening()
         m_vosk->stop();
         return;
     }
+    clearQnaResult();
+    m_speechReview->clear();
+    m_acceptSpeechTranscript = true;
     m_qnaPrompt = t(QStringLiteral("qna_listening"));
     emit qnaPromptChanged();
     m_vosk->start(m_language);
@@ -305,7 +535,7 @@ void RobotService::toggleListening()
 
 void RobotService::speakQnaAnswer()
 {
-    speak(m_qnaPrompt);
+    speak(m_qnaAnswer.isEmpty() ? m_qnaPrompt : m_qnaAnswer);
 }
 
 void RobotService::speakText(const QString &text)

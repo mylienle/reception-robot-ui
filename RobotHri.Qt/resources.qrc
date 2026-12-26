@@ -1,6 +1,7 @@
 <RCC>
     <qresource prefix="/">
         <file>qml/Main.qml</file>
+        <file>qml/SpeechReviewPage.qml</file>
         <file>qml/Theme.qml</file>
         <file>qml/NavButton.qml</file>
         <file>qml/PrimaryButton.qml</file>

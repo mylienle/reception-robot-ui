@@ -43,14 +43,36 @@ QnaViewModel::QnaViewModel(RobotService *service, QObject *parent)
 {
     connect(m_service, &RobotService::qnaPromptChanged, this, &QnaViewModel::promptChanged);
     connect(m_service, &RobotService::qnaBusyChanged, this, &QnaViewModel::busyChanged);
+    connect(m_service, &RobotService::qnaResultChanged, this, &QnaViewModel::qnaResultChanged);
     connect(m_service, &RobotService::listeningChanged, this, &QnaViewModel::listeningChanged);
+    connect(m_service, &RobotService::speechCancellableChanged, this, &QnaViewModel::speechCancellableChanged);
+    connect(m_service, &RobotService::speechTranscriptChanged, this, &QnaViewModel::speechTranscriptChanged);
+    connect(m_service, &RobotService::speechReviewChanged, this, &QnaViewModel::speechReviewChanged);
 }
 
 QString QnaViewModel::prompt() const { return m_service->qnaPrompt(); }
 bool QnaViewModel::busy() const { return m_service->qnaBusy(); }
+QString QnaViewModel::qnaAnswer() const { return m_service->qnaAnswer(); }
+QString QnaViewModel::qnaError() const { return m_service->qnaError(); }
+bool QnaViewModel::qnaRequestActive() const { return m_service->qnaRequestActive(); }
 bool QnaViewModel::listening() const { return m_service->listening(); }
+bool QnaViewModel::speechCancellable() const { return m_service->speechCancellable(); }
+QString QnaViewModel::speechTranscript() const { return m_service->speechTranscript(); }
+bool QnaViewModel::speechReviewActive() const { return m_service->speechReviewActive(); }
+int QnaViewModel::speechReviewSeconds() const { return m_service->speechReviewSeconds(); }
+bool QnaViewModel::speechReviewPaused() const { return m_service->speechReviewPaused(); }
+QString QnaViewModel::speechConfirmedQuestion() const { return m_service->speechConfirmedQuestion(); }
 void QnaViewModel::ask(const QString &question) { m_service->askQuestion(question); }
+void QnaViewModel::cancelQnaRequest() { m_service->cancelQnaRequest(); }
+void QnaViewModel::retryQnaRequest() { m_service->retryQnaRequest(); }
 void QnaViewModel::toggleListening() { m_service->toggleListening(); }
+void QnaViewModel::cancelSpeech() { m_service->cancelSpeech(); }
+void QnaViewModel::setSpeechTranscript(const QString &text) { m_service->setSpeechTranscript(text); }
+void QnaViewModel::noteSpeechReviewActivity() { m_service->noteSpeechReviewActivity(); }
+void QnaViewModel::setSpeechReviewPaused(bool paused) { m_service->setSpeechReviewPaused(paused); }
+void QnaViewModel::confirmSpeechReview() { m_service->confirmSpeechReview(); }
+void QnaViewModel::cancelSpeechReview() { m_service->cancelSpeechReview(); }
+void QnaViewModel::rerecordSpeech() { m_service->rerecordSpeech(); }
 void QnaViewModel::speakAnswer() { m_service->speakQnaAnswer(); }
 
 NavigationViewModel::NavigationViewModel(RobotService *service, QObject *parent)

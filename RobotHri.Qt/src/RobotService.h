@@ -11,6 +11,10 @@
 class QMqttClient;
 #endif
 class GeminiQnaService;
+class SpeechReviewController;
+#ifdef ROBOT_HRI_HAS_REMOTE_SPEECH
+class LaptopSpeechRecognizer;
+#endif
 #ifdef ROBOT_HRI_HAS_TTS
 class QTextToSpeech;
 #endif
@@ -33,7 +37,16 @@ class RobotService final : public QObject
     Q_PROPERTY(QString deliveryMessage READ deliveryMessage NOTIFY deliveryMessageChanged)
     Q_PROPERTY(QString qnaPrompt READ qnaPrompt NOTIFY qnaPromptChanged)
     Q_PROPERTY(bool qnaBusy READ qnaBusy NOTIFY qnaBusyChanged)
+    Q_PROPERTY(QString qnaAnswer READ qnaAnswer NOTIFY qnaResultChanged)
+    Q_PROPERTY(QString qnaError READ qnaError NOTIFY qnaResultChanged)
+    Q_PROPERTY(bool qnaRequestActive READ qnaRequestActive NOTIFY qnaResultChanged)
     Q_PROPERTY(bool listening READ listening NOTIFY listeningChanged)
+    Q_PROPERTY(bool speechCancellable READ speechCancellable NOTIFY speechCancellableChanged)
+    Q_PROPERTY(QString speechTranscript READ speechTranscript NOTIFY speechTranscriptChanged)
+    Q_PROPERTY(bool speechReviewActive READ speechReviewActive NOTIFY speechReviewChanged)
+    Q_PROPERTY(int speechReviewSeconds READ speechReviewSeconds NOTIFY speechReviewChanged)
+    Q_PROPERTY(bool speechReviewPaused READ speechReviewPaused NOTIFY speechReviewChanged)
+    Q_PROPERTY(QString speechConfirmedQuestion READ speechConfirmedQuestion NOTIFY speechReviewChanged)
     Q_PROPERTY(QString batteryText READ batteryText NOTIFY robotStatusChanged)
     Q_PROPERTY(double robotMapX READ robotMapX NOTIFY robotStatusChanged)
     Q_PROPERTY(double robotMapY READ robotMapY NOTIFY robotStatusChanged)
@@ -58,7 +71,16 @@ public:
     QString deliveryMessage() const;
     QString qnaPrompt() const;
     bool qnaBusy() const;
+    QString qnaAnswer() const;
+    QString qnaError() const;
+    bool qnaRequestActive() const;
     bool listening() const;
+    bool speechCancellable() const;
+    QString speechTranscript() const;
+    bool speechReviewActive() const;
+    int speechReviewSeconds() const;
+    bool speechReviewPaused() const;
+    QString speechConfirmedQuestion() const;
     QString batteryText() const;
     double robotMapX() const;
     double robotMapY() const;
@@ -80,7 +102,16 @@ public:
                                    const QString &note);
     Q_INVOKABLE void finishDelivery();
     Q_INVOKABLE void askQuestion(const QString &question);
+    Q_INVOKABLE void cancelQnaRequest();
+    Q_INVOKABLE void retryQnaRequest();
     Q_INVOKABLE void toggleListening();
+    Q_INVOKABLE void cancelSpeech();
+    Q_INVOKABLE void setSpeechTranscript(const QString &text);
+    Q_INVOKABLE void noteSpeechReviewActivity();
+    Q_INVOKABLE void setSpeechReviewPaused(bool paused);
+    Q_INVOKABLE void confirmSpeechReview();
+    Q_INVOKABLE void cancelSpeechReview();
+    Q_INVOKABLE void rerecordSpeech();
     Q_INVOKABLE void speakQnaAnswer();
     Q_INVOKABLE void speakText(const QString &text);
     Q_INVOKABLE QVariantMap loadSetupDraft() const;
@@ -98,12 +129,21 @@ signals:
     void deliveryMessageChanged();
     void qnaPromptChanged();
     void qnaBusyChanged();
+    void qnaResultChanged();
     void listeningChanged();
+    void speechCancellableChanged();
+    void speechTranscriptChanged();
+    void speechReviewChanged();
+    void speechQuestionConfirmed(const QString &question);
     void robotStatusChanged();
     void settingsChanged();
 
 private:
     void loadTranslations();
+    void beginSpeechReview(const QString &text);
+    void updateQnaBusy();
+    void clearQnaResult();
+    void sendQnaRequest(const QString &question, const QString &language);
     QString roomName(const QString &roomKey) const;
     void publishGoal(const QString &roomKey);
     void setNavigationMessage(const QString &message);
@@ -121,6 +161,12 @@ private:
     QString m_deliveryMessage;
     QString m_qnaPrompt;
     bool m_qnaBusy = false;
+    bool m_qnaRequestActive = false;
+    quint64 m_qnaGeneration = 0;
+    QString m_qnaAnswer;
+    QString m_qnaError;
+    QString m_lastQnaQuestion;
+    QString m_lastQnaLanguage;
     double m_batteryPercent = -1;
     double m_robotX = 0;
     double m_robotY = 0;
@@ -134,6 +180,11 @@ private:
     int m_soundVolume = 100;
     double m_navigationSpeed = 1.0;
     GeminiQnaService *m_qna = nullptr;
+    SpeechReviewController *m_speechReview = nullptr;
+    bool m_acceptSpeechTranscript = false;
+#ifdef ROBOT_HRI_HAS_REMOTE_SPEECH
+    LaptopSpeechRecognizer *m_laptopSpeech = nullptr;
+#endif
 
 #ifdef ROBOT_HRI_HAS_QT_MQTT
     QMqttClient *m_mqtt = nullptr;

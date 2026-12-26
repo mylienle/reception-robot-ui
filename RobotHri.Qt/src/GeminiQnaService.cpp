@@ -13,6 +13,9 @@
 #include <QUrlQuery>
 
 #include <algorithm>
+#include <QJsonParseError>
+#include <QTimer>
+#include <QUrl>
 
 namespace
 {
@@ -30,44 +33,146 @@ QString localized(const QString &language, const QString &vietnamese, const QStr
 
 GeminiQnaService::GeminiQnaService(QObject *parent)
     : QObject(parent),
-      m_network(new QNetworkAccessManager(this))
+      m_network(new QNetworkAccessManager(this)),
+      m_timeout(new QTimer(this))
 {
+    m_timeout->setSingleShot(true);
+    m_timeout->setTimerType(Qt::PreciseTimer);
+    connect(m_timeout, &QTimer::timeout, this, [this]() {
+        if (!m_reply || !m_remote) return;
+        const QString language = m_requestLanguage;
+        cancel();
+        emit error(localized(language,
+            QStringLiteral("API hỏi đáp trên laptop trả lời quá lâu. Bạn có thể thử gửi lại."),
+            QStringLiteral("The laptop Q&A request timed out. You can try sending it again.")));
+    });
     loadCorpus();
+}
+
+GeminiQnaService::~GeminiQnaService()
+{
+    cancel();
+}
+
+void GeminiQnaService::cancel()
+{
+    ++m_requestId;
+    m_timeout->stop();
+    m_remote = false;
+    QNetworkReply *reply = m_reply;
+    m_reply = nullptr;
+    if (!reply) return;
+    disconnect(reply, nullptr, this, nullptr);
+    reply->abort();
+    reply->deleteLater();
+}
+
+void GeminiQnaService::askRemote(const QString &question, const QString &language)
+{
+    // A new request replaces the previous one, including validation failures.
+    cancel();
+    const QString cleanedQuestion = question.trimmed();
+    if (cleanedQuestion.isEmpty() || cleanedQuestion.size() > 2000) {
+        emit error(localized(language,
+            QStringLiteral("Câu hỏi phải có nội dung và dài tối đa 2000 ký tự."),
+            QStringLiteral("Enter a question containing at most 2000 characters.")));
+        return;
+    }
+    if (language != QStringLiteral("vi") && language != QStringLiteral("en")) {
+        emit error(QStringLiteral("Q&A language must be vi or en."));
+        return;
+    }
+    const QUrl url(environmentValue("RAG_API_URL").trimmed());
+    if (!url.isValid() || url.host().isEmpty()
+        || (url.scheme() != QStringLiteral("http") && url.scheme() != QStringLiteral("https"))) {
+        emit error(localized(language,
+            QStringLiteral("Chưa cấu hình RAG_API_URL hợp lệ cho API hỏi đáp trên laptop."),
+            QStringLiteral("Configure RAG_API_URL with the laptop Q&A http:// or https:// endpoint.")));
+        return;
+    }
+
+    QNetworkRequest request(url);
+    request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json; charset=utf-8"));
+    request.setRawHeader("Accept", "application/json");
+    const QJsonObject payload{{QStringLiteral("question"), cleanedQuestion},
+                              {QStringLiteral("language"), language}};
+    const quint64 id = m_requestId;
+    QNetworkReply *reply = m_network->post(request, QJsonDocument(payload).toJson(QJsonDocument::Compact));
+    m_reply = reply;
+    m_remote = true;
+    m_requestLanguage = language;
+    connect(reply, &QNetworkReply::finished, this, [this, reply, id, language]() {
+        if (m_reply != reply || id != m_requestId) return;
+        m_timeout->stop();
+        const QByteArray body = reply->isOpen() ? reply->readAll() : QByteArray();
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const bool failed = reply->error() != QNetworkReply::NoError || status < 200 || status >= 300;
+        const QString networkError = reply->errorString();
+        m_reply = nullptr;
+        m_remote = false;
+        reply->deleteLater();
+
+        QJsonParseError parseError;
+        const QJsonDocument json = QJsonDocument::fromJson(body, &parseError);
+        if (failed) {
+            QString detail = json.object().value(QStringLiteral("detail")).toString().trimmed();
+            if (detail.isEmpty()) detail = networkError;
+            const QString prefix = status > 0
+                ? localized(language, QStringLiteral("Lỗi API hỏi đáp (HTTP %1): "),
+                            QStringLiteral("Q&A API error (HTTP %1): ")).arg(status)
+                : localized(language, QStringLiteral("Không thể kết nối API hỏi đáp: "),
+                            QStringLiteral("Could not connect to the Q&A API: "));
+            emit error(prefix + detail.left(500));
+            return;
+        }
+        if (parseError.error != QJsonParseError::NoError || !json.isObject()) {
+            emit error(localized(language,
+                QStringLiteral("API hỏi đáp trả về dữ liệu JSON không hợp lệ."),
+                QStringLiteral("The Q&A API returned invalid JSON.")));
+            return;
+        }
+        const QJsonValue answerValue = json.object().value(QStringLiteral("answer"));
+        const QString answer = answerValue.toString().trimmed();
+        if (!answerValue.isString() || answer.isEmpty()) {
+            emit error(localized(language,
+                QStringLiteral("API hỏi đáp không trả về câu trả lời. Bạn có thể thử gửi lại."),
+                QStringLiteral("The Q&A API returned no answer. You can try sending it again.")));
+            return;
+        }
+        emit answerReady(answer);
+    });
+    bool validTimeout = false;
+    const int configuredTimeout = environmentValue("RAG_REQUEST_TIMEOUT_MS").toInt(&validTimeout);
+    m_timeout->start(validTimeout ? qBound(100, configuredTimeout, 300000) : 120000);
 }
 
 void GeminiQnaService::ask(const QString &question, const QString &language)
 {
+    cancel();
     const QString cleanedQuestion = question.trimmed();
-    if (cleanedQuestion.isEmpty())
-    {
+    if (cleanedQuestion.isEmpty()) {
         emit answerReady(fallbackMessage(language));
+        return;
+    }
+    if (!environmentValue("RAG_API_URL").isEmpty()) {
+        askRemote(cleanedQuestion, language);
         return;
     }
 
     const QList<Chunk> contexts = retrieve(cleanedQuestion);
     const QString apiKey = environmentValue("GEMINI_API_KEY");
-    if (apiKey.isEmpty())
-    {
+    if (apiKey.isEmpty()) {
         emit answerReady(localAnswer(contexts, language));
         return;
     }
 
-    if (m_reply != nullptr)
-    {
-        m_reply->abort();
-        m_reply->deleteLater();
-        m_reply = nullptr;
-    }
-
     const QString configuredModel = environmentValue("GEMINI_MODEL");
     const QString model = configuredModel.isEmpty()
-        ? QStringLiteral("gemini-2.0-flash")
-        : configuredModel;
+        ? QStringLiteral("gemini-2.0-flash") : configuredModel;
     QUrl url(QStringLiteral("https://generativelanguage.googleapis.com/v1beta/models/%1:generateContent").arg(model));
     QUrlQuery query;
     query.addQueryItem(QStringLiteral("key"), apiKey);
     url.setQuery(query);
-
     QJsonArray parts;
     parts.append(QJsonObject{{QStringLiteral("text"), buildPrompt(cleanedQuestion, language, contexts)}});
     QJsonObject userMessage;
@@ -80,47 +185,35 @@ void GeminiQnaService::ask(const QString &question, const QString &language)
     QJsonObject payload;
     payload.insert(QStringLiteral("contents"), contents);
     payload.insert(QStringLiteral("generationConfig"), generationConfig);
-
     QNetworkRequest request(url);
     request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
-    m_reply = m_network->post(request, QJsonDocument(payload).toJson(QJsonDocument::Compact));
-    connect(m_reply, &QNetworkReply::finished, this, [this, language, contexts]() {
-        QNetworkReply *reply = m_reply;
-        m_reply = nullptr;
-        if (reply == nullptr)
-        {
-            return;
-        }
-
-        const QByteArray body = reply->readAll();
+    QNetworkReply *reply = m_network->post(request, QJsonDocument(payload).toJson(QJsonDocument::Compact));
+    const quint64 id = m_requestId;
+    m_reply = reply;
+    connect(reply, &QNetworkReply::finished, this, [this, reply, id, language, contexts]() {
+        if (m_reply != reply || id != m_requestId) return;
+        const QByteArray body = reply->isOpen() ? reply->readAll() : QByteArray();
         const bool requestFailed = reply->error() != QNetworkReply::NoError
             || reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() >= 400;
+        m_reply = nullptr;
         reply->deleteLater();
-
-        if (requestFailed)
-        {
+        if (requestFailed) {
             emit answerReady(localAnswer(contexts, language));
             return;
         }
-
         const QJsonDocument document = QJsonDocument::fromJson(body);
         const QJsonArray candidates = document.object().value(QStringLiteral("candidates")).toArray();
-        if (!candidates.isEmpty())
-        {
+        if (!candidates.isEmpty()) {
             const QJsonArray parts = candidates.first().toObject()
-                .value(QStringLiteral("content")).toObject()
-                .value(QStringLiteral("parts")).toArray();
-            if (!parts.isEmpty())
-            {
+                .value(QStringLiteral("content")).toObject().value(QStringLiteral("parts")).toArray();
+            if (!parts.isEmpty()) {
                 const QString answer = parts.first().toObject().value(QStringLiteral("text")).toString().trimmed();
-                if (!answer.isEmpty())
-                {
+                if (!answer.isEmpty()) {
                     emit answerReady(answer);
                     return;
                 }
             }
         }
-
         emit answerReady(localAnswer(contexts, language));
     });
 }
