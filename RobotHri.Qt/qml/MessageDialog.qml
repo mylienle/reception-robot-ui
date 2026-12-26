@@ -96,12 +96,14 @@ Popup {
             anchors.right: parent.right
             spacing: 8
             Repeater {
-                model: control.buttons
+                // Not the buttons themselves: Qt 5.9 drops the functions of a model.
+                model: control.buttons.length
                 SmallButton {
-                    text: modelData.text
-                    active: modelData.run !== undefined
-                    tint: modelData.danger === true ? theme.dangerAccent : theme.accent
-                    onClicked: control.choose(modelData.run)
+                    readonly property var button: control.buttons[index] || ({})
+                    text: button.text || ""
+                    active: button.run !== undefined
+                    tint: button.danger === true ? theme.dangerAccent : theme.accent
+                    onClicked: control.choose(button.run)
                 }
             }
         }
