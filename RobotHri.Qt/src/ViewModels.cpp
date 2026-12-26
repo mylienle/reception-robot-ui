@@ -2,6 +2,13 @@
 
 #include "RobotService.h"
 
+#include <QCryptographicHash>
+#include <QGuiApplication>
+#include <QInputMethod>
+#include <QInputMethodEvent>
+#include <QQuickItem>
+#include <QSettings>
+#include <QUuid>
 #include <QtGlobal>
 #include <algorithm>
 
@@ -14,6 +21,17 @@ QVariantMap labDevice(const QString &key, const QString &image, const QString &t
             {QStringLiteral("titleKey"), titleKey}, {QStringLiteral("subtitle"), subtitle},
             {QStringLiteral("descriptionKey"), descriptionKey}};
 }
+
+QByteArray passwordHash(const QString &password, const QByteArray &salt)
+{
+    // Many rounds, so that guessing a short password from the stored hash takes long.
+    QByteArray hash = salt + password.toUtf8();
+    for (int i = 0; i < 50000; ++i)
+    {
+        hash = QCryptographicHash::hash(salt + hash, QCryptographicHash::Sha256);
+    }
+    return hash.toHex();
+}
 }
 
 AppViewModel::AppViewModel(RobotService *service, QObject *parent)
@@ -23,6 +41,7 @@ AppViewModel::AppViewModel(RobotService *service, QObject *parent)
     connect(m_service, &RobotService::languageChanged, this, &AppViewModel::languageChanged);
     connect(m_service, &RobotService::robotStatusChanged, this, &AppViewModel::robotStatusChanged);
     connect(m_service, &RobotService::mapChanged, this, &AppViewModel::mapChanged);
+    connect(m_service, &RobotService::connectionChanged, this, &AppViewModel::connectionChanged);
 }
 
 QString AppViewModel::page() const { return m_service->page(); }
@@ -37,9 +56,47 @@ int AppViewModel::mapPixelWidth() const { return m_service->mapPixelWidth(); }
 int AppViewModel::mapPixelHeight() const { return m_service->mapPixelHeight(); }
 bool AppViewModel::robotLocated() const { return m_service->robotLocated(); }
 QString AppViewModel::mapImageId() const { return m_service->mapImageId(); }
+QString AppViewModel::mapName() const { return m_service->mapName(); }
+double AppViewModel::robotX() const { return m_service->robotX(); }
+double AppViewModel::robotY() const { return m_service->robotY(); }
+double AppViewModel::robotHeading() const { return m_service->robotHeading(); }
+bool AppViewModel::velocityKnown() const { return m_service->velocityKnown(); }
+double AppViewModel::leftVelocity() const { return m_service->leftVelocity(); }
+double AppViewModel::rightVelocity() const { return m_service->rightVelocity(); }
+bool AppViewModel::connected() const { return m_service->isConnected(); }
 QString AppViewModel::t(const QString &key) const { return m_service->t(key); }
 void AppViewModel::toggleLanguage() { m_service->toggleLanguage(); }
 void AppViewModel::navigate(const QString &page) { setPage(page); }
+bool AppViewModel::robotMoving() const { return m_service->robotMoving(); }
+
+void AppViewModel::allowInputMethod(QObject *field, bool allowed) const
+{
+    if (auto *item = qobject_cast<QQuickItem *>(field))
+    {
+        item->setFlag(QQuickItem::ItemAcceptsInputMethod, allowed);
+    }
+}
+
+void AppViewModel::finishTyping() const
+{
+    QObject *field = QGuiApplication::focusObject();
+    if (field == nullptr || field->property("preeditText").toString().isEmpty())
+    {
+        return;
+    }
+
+    const QString composed = field->property("preeditText").toString();
+    const QString text = field->property("text").toString();
+    // Some input methods hand over the letters here, others (Windows) ignore commit() or drop them.
+    QGuiApplication::inputMethod()->commit();
+    QGuiApplication::inputMethod()->reset();
+    if (field->property("text").toString() == text)
+    {
+        QInputMethodEvent event;
+        event.setCommitString(composed);
+        QCoreApplication::sendEvent(field, &event);
+    }
+}
 
 QnaViewModel::QnaViewModel(RobotService *service, QObject *parent)
     : QObject(parent), m_service(service)
@@ -85,12 +142,22 @@ NavigationViewModel::NavigationViewModel(RobotService *service, QObject *parent)
     connect(m_service, &RobotService::navigationMessageChanged, this, &NavigationViewModel::messageChanged);
     connect(m_service, &RobotService::activeRoomKeyChanged, this, &NavigationViewModel::activeRoomKeyChanged);
     connect(m_service, &RobotService::navigatingChanged, this, &NavigationViewModel::navigatingChanged);
+    connect(m_service, &RobotService::mapChanged, this, &NavigationViewModel::mapPointsChanged);
+    connect(m_service, &RobotService::plannedPathChanged, this, &NavigationViewModel::plannedPathChanged);
+    connect(m_service, &RobotService::travelledPathChanged, this, &NavigationViewModel::travelledPathChanged);
+    connect(m_service, &RobotService::tripReportsChanged, this, &NavigationViewModel::tripReportsChanged);
 }
 
 QVariantList NavigationViewModel::rooms() const { return m_service->rooms(); }
 QString NavigationViewModel::message() const { return m_service->navigationMessage(); }
 QString NavigationViewModel::activeRoomKey() const { return m_service->activeRoomKey(); }
 bool NavigationViewModel::navigating() const { return m_service->navigating(); }
+QVariantList NavigationViewModel::mapPoints() const { return m_service->mapPoints(); }
+QVariantList NavigationViewModel::plannedPath() const { return m_service->plannedPath(); }
+QVariantList NavigationViewModel::travelledPath() const { return m_service->travelledPath(); }
+QVariantList NavigationViewModel::tripReports() const { return m_service->tripReports(); }
+QVariantMap NavigationViewModel::tripSamples(const QVariantMap &report) const { return TripLog::readSamples(report); }
+QVariantMap NavigationViewModel::tripJourney(const QVariantMap &report) const { return TripLog::readJourney(report); }
 void NavigationViewModel::selectRoom(const QString &roomKey) { m_service->selectRoom(roomKey); }
 void NavigationViewModel::cancel() { m_service->cancelNavigation(); }
 
@@ -186,7 +253,7 @@ double SetupViewModel::rotationSpeed() const { return m_rotationSpeed; }
 bool SetupViewModel::weightLimitEnabled() const { return m_weightLimitEnabled; }
 bool SetupViewModel::voiceCountdownEnabled() const { return m_voiceCountdownEnabled; }
 bool SetupViewModel::mapB1Selected() const { return m_mapB1Selected; }
-bool SetupViewModel::passwordEnabled() const { return m_passwordEnabled; }
+bool SetupViewModel::adminMode() const { return m_adminMode; }
 double SetupViewModel::navigationSpeed() const { return m_service->navigationSpeed(); }
 
 void SetupViewModel::setBasicMode(const QString &value) { if (m_basicMode == value) return; m_basicMode = value; emit basicModeChanged(); }
@@ -201,9 +268,28 @@ void SetupViewModel::setRoughTerrainSpeed(double value) { if (qFuzzyCompare(m_ro
 void SetupViewModel::setRotationSpeed(double value) { if (qFuzzyCompare(m_rotationSpeed, value)) return; m_rotationSpeed = value; emit rotationSpeedChanged(); }
 void SetupViewModel::setWeightLimitEnabled(bool value) { if (m_weightLimitEnabled == value) return; m_weightLimitEnabled = value; emit weightLimitEnabledChanged(); }
 void SetupViewModel::setVoiceCountdownEnabled(bool value) { if (m_voiceCountdownEnabled == value) return; m_voiceCountdownEnabled = value; emit voiceCountdownEnabledChanged(); }
-void SetupViewModel::setMapB1Selected(bool value) { if (m_mapB1Selected == value) return; m_mapB1Selected = value; pickMap(); emit mapB1SelectedChanged(); }
-void SetupViewModel::setPasswordEnabled(bool value) { if (m_passwordEnabled == value) return; m_passwordEnabled = value; emit passwordEnabledChanged(); }
+void SetupViewModel::setMapB1Selected(bool value) { const bool changed = m_mapB1Selected != value; m_mapB1Selected = value; pickMap(); if (changed) emit mapB1SelectedChanged(); }
+void SetupViewModel::setAdminMode(bool value) { if (m_adminMode == value) return; m_adminMode = value; emit adminModeChanged(); }
 void SetupViewModel::setNavigationSpeed(double value) { m_service->setNavigationSpeed(value); }
+
+bool SetupViewModel::hasPassword() const { return QSettings().contains(QStringLiteral("setupPassword/hash")); }
+
+bool SetupViewModel::checkPassword(const QString &password) const
+{
+    const QSettings settings;
+    return hasPassword()
+        && settings.value(QStringLiteral("setupPassword/hash")).toByteArray()
+            == passwordHash(password, settings.value(QStringLiteral("setupPassword/salt")).toByteArray());
+}
+
+void SetupViewModel::setPassword(const QString &password)
+{
+    const QByteArray salt = QUuid::createUuid().toByteArray();
+    QSettings settings;
+    settings.setValue(QStringLiteral("setupPassword/salt"), salt);
+    settings.setValue(QStringLiteral("setupPassword/hash"), passwordHash(password, salt));
+    settings.sync();
+}
 
 void SetupViewModel::load()
 {
@@ -222,7 +308,6 @@ void SetupViewModel::load()
     m_voiceCountdownEnabled = saved.value(QStringLiteral("voiceCountdownEnabled"), false).toBool();
     m_mapB1Selected = saved.value(QStringLiteral("mapB1Selected"), true).toBool();
     pickMap();
-    m_passwordEnabled = saved.value(QStringLiteral("passwordEnabled"), false).toBool();
 }
 
 void SetupViewModel::pickMap()
@@ -239,6 +324,6 @@ void SetupViewModel::save()
         {QStringLiteral("routeWaitTime"), m_routeWaitTime}, {QStringLiteral("deliveryWaitTime"), m_deliveryWaitTime},
         {QStringLiteral("roughTerrainSpeed"), m_roughTerrainSpeed}, {QStringLiteral("rotationSpeed"), m_rotationSpeed},
         {QStringLiteral("weightLimitEnabled"), m_weightLimitEnabled}, {QStringLiteral("voiceCountdownEnabled"), m_voiceCountdownEnabled},
-        {QStringLiteral("mapB1Selected"), m_mapB1Selected}, {QStringLiteral("passwordEnabled"), m_passwordEnabled}
+        {QStringLiteral("mapB1Selected"), m_mapB1Selected}
     });
 }

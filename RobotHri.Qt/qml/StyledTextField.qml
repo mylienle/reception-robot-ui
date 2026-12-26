@@ -21,7 +21,7 @@ TextField {
         anchors.leftMargin: control.leftPadding
         anchors.rightMargin: control.rightPadding
         anchors.verticalCenter: parent.verticalCenter
-        visible: control.text.length === 0 && text.length > 0
+        visible: control.text.length === 0 && control.preeditText.length === 0 && text.length > 0
         color: theme.textMuted
         font: control.font
         elide: Text.ElideRight

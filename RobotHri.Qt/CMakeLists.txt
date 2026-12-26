@@ -27,6 +27,14 @@ set(ROBOT_HRI_QT_SOURCES
     src/ViewModels.h
     src/GeminiQnaService.cpp
     src/GeminiQnaService.h
+    src/CameraFeed.cpp
+    src/CameraFeed.h
+    src/PointEditor.cpp
+    src/PointEditor.h
+    src/RobotControl.cpp
+    src/RobotControl.h
+    src/TripLog.cpp
+    src/TripLog.h
     src/RobotMap.cpp
     src/RobotMap.h
     src/RobotMapImageProvider.cpp

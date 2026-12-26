@@ -1,6 +1,7 @@
 #pragma once
 
 #include "RobotMap.h"
+#include "TripLog.h"
 
 #include <QObject>
 #include <QByteArray>
@@ -16,6 +17,7 @@
 class QMqttClient;
 #endif
 class GeminiQnaService;
+class QTimer;
 class SpeechReviewController;
 #ifdef ROBOT_HRI_HAS_REMOTE_SPEECH
 class LaptopSpeechRecognizer;
@@ -92,10 +94,39 @@ public:
     int mapPixelWidth() const;
     int mapPixelHeight() const;
     bool robotLocated() const;
+    QString mapName() const;
+    double robotX() const;
+    double robotY() const;
+    double robotHeading() const;
+    bool velocityKnown() const;
+    // True until the robot has stood still for a while.
+    bool robotMoving() const;
+    double leftVelocity() const;
+    double rightVelocity() const;
+    bool isConnected() const;
+    // Map pixels, for the map on the navigation page.
+    QVariantList mapPoints() const;
+    QVariantList plannedPath() const;
+    QVariantList travelledPath() const;
+    // Newest first; see TripLog.
+    QVariantList tripReports() const;
     QString mapImageId() const;
     QImage mapImage() const;
     // The map to show while the robot is not navigating with another one.
     void pickMap(const QString &name);
+    QString pickedMap() const;
+    // The map the robot navigates with, or else the picked one. The shown map follows it.
+    QString wantedMap() const;
+    const RobotMap &map() const;
+    void reloadPoints();
+    void forgetMap(const QString &name);
+    // The last robot/state message.
+    QJsonObject robotState() const;
+    bool sendCommand(const QJsonObject &command);
+    bool manualDrive() const;
+    void setManualDrive(bool manual);
+    // Degrees the robot was told to turn after it reached Home, or -1.
+    int homeAngle() const;
     bool soundEnabled() const;
     int soundVolume() const;
     double navigationSpeed() const;
@@ -146,7 +177,16 @@ signals:
     void speechReviewChanged();
     void speechQuestionConfirmed(const QString &question);
     void robotStatusChanged();
+    void connectionChanged();
+    void plannedPathChanged();
+    void travelledPathChanged();
+    void tripReportsChanged();
     void mapChanged();
+    void robotStateChanged();
+    void scanMapReceived(const QJsonObject &message);
+    void scanPoseReceived(const QJsonObject &message);
+    void manualDriveChanged();
+    void homeAngleChanged();
     void settingsChanged();
 
 private:
@@ -156,11 +196,15 @@ private:
     void clearQnaResult();
     void sendQnaRequest(const QString &question, const QString &language);
     void maintainConnection();
-    bool isConnected() const;
     void publish(const char *topic, const QByteArray &payload, quint8 qos = 0);
-    QString wantedMap() const;
     void updateShownMap();
+    void updateRooms();
+    void setHomeAngle(int angle);
+    void turnAtHome();
+    void finishTrip(bool arrived);
     void setMap(const RobotMap &map);
+    void clearPaths();
+    void recordTravelledPath();
     void setNavigationMessage(const QString &message);
     void speak(const QString &text);
     void processMqttMessage(const QByteArray &message, const QString &topic);
@@ -184,13 +228,29 @@ private:
     QString m_lastQnaLanguage;
     double m_batteryPercent = -1;
     QPointF m_robotPosition;
+    double m_robotHeading = 0; // degrees, map frame
+    bool m_velocityKnown = false;
+    double m_leftVelocity = 0;
+    double m_rightVelocity = 0;
+    QVariantList m_plannedPath;
+    QVariantList m_travelledPath;
+    QPointF m_restPosition;
+    QElapsedTimer m_movedAge; // since the robot last moved
     QElapsedTimer m_locationAge; // invalid until the robot reports its position on this map
     QJsonObject m_robotState;
+    QJsonObject m_lastOnlineState;
+    bool m_manualDrive = false;
+    int m_homeAngle = -1; // shown on the navigation page
+    QByteArray m_homeTurn; // sent to the robot
+    QTimer *m_homeTurnTimer = nullptr;
+    TripLog m_tripLog;
+    QVariantList m_tripReports;
     QString m_pickedMap = QStringLiteral("b1_lab_map");
     RobotMap m_map;
     RobotMap m_receivedMap;
     int m_mapRevision = 0;
     QElapsedTimer m_mapRequestAge;
+    QString m_requestedMap;
     bool m_soundEnabled = true;
     int m_soundVolume = 100;
     double m_navigationSpeed = 1.0;

@@ -5,6 +5,9 @@ Item {
     Theme { id: theme }
     property string text: ""
     property bool active: false
+    property int fontSize: 15
+    property int cornerRadius: 20
+    property int textMargin: 12
     property bool enabled: true
     signal clicked()
 
@@ -13,21 +16,21 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        radius: 20
-        color: control.active ? theme.accent : theme.surfaceSelected
+        radius: control.cornerRadius
+        color: control.active ? theme.accent : mouse.pressed ? theme.surfaceHover : theme.surface
         border.width: 1
         border.color: control.active ? theme.accent : theme.borderSelected
     }
 
     Text {
         anchors.fill: parent
-        anchors.leftMargin: 12
-        anchors.rightMargin: 12
+        anchors.leftMargin: control.textMargin
+        anchors.rightMargin: control.textMargin
         text: control.text
         color: control.active ? theme.textOnPrimary : theme.textPrimary
         font.family: "Open Sans"
-        font.pixelSize: 15
-        font.bold: true
+        font.pixelSize: control.fontSize
+        font.weight: Font.DemiBold
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         wrapMode: Text.WordWrap

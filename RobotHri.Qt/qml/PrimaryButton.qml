@@ -35,6 +35,9 @@ Item {
         id: mouse
         anchors.fill: parent
         enabled: control.enabled
-        onClicked: control.clicked()
+        onClicked: {
+            app.finishTyping()
+            control.clicked()
+        }
     }
 }

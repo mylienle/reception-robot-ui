@@ -1,5 +1,6 @@
 import QtQuick 2.9
 import QtQuick.Controls 2.2
+import QtQuick.Templates 2.2 as T
 import QtQuick.Layouts 1.3
 
 ApplicationWindow {
@@ -19,7 +20,8 @@ ApplicationWindow {
 
     property int languageRevision: app.languageRevision
     property bool railExpanded: false
-    readonly property var pageIds: ["main", "qna", "navigation", "lab", "delivery", "setup"]
+    readonly property var dialogItem: messageDialog
+    readonly property var pageIds: ["main", "qna", "navigation", "lab", "delivery", "setup", "reports"]
 
     function text(key) {
         languageRevision
@@ -28,6 +30,81 @@ ApplicationWindow {
 
     function go(page) {
         app.navigate(page)
+    }
+
+    // Every visit to the settings asks for the password; the first one chooses it.
+    function openSetup() {
+        if (app.page === "setup")
+            return
+        if (!setupVm.adminMode && app.robotMoving()) {
+            messageDialog.ask(text("setup_robot_moving"), [{ text: text("common_back") }])
+        } else {
+            withPassword(text("password_question"), text("password_open"), function() { go("setup") })
+        }
+    }
+
+    // Only becoming admin needs the password.
+    function chooseRole(admin) {
+        if (!admin)
+            setupVm.adminMode = false
+        else if (!setupVm.adminMode)
+            withPassword(text("password_admin_question"), text("password_admin_open"), function() { setupVm.adminMode = true })
+    }
+
+    // A user may not stay on a page that only an admin may open.
+    Connections {
+        target: setupVm
+        onAdminModeChanged: {
+            if (!setupVm.adminMode && (app.page === "reports" || (app.page === "setup" && app.robotMoving())))
+                window.go("main")
+        }
+    }
+
+    function withPassword(question, answer, done) {
+        if (!setupVm.hasPassword()) {
+            newPassword(done)
+            return
+        }
+        messageDialog.askPassword(question, [
+            { text: text("common_back") },
+            { text: answer, run: function() {
+                if (setupVm.checkPassword(messageDialog.input)) {
+                    done()
+                    return true
+                }
+                messageDialog.error = text("password_wrong")
+                return false
+            } }
+        ])
+    }
+
+    function newPassword(done) {
+        messageDialog.askPassword(text("password_new"), [
+            { text: text("common_back") },
+            { text: text("password_next"), run: function() {
+                var password = messageDialog.input
+                if (password.length < 4)
+                    messageDialog.error = text("password_short")
+                else
+                    repeatPassword(password, done)
+                return false
+            } }
+        ])
+    }
+
+    function repeatPassword(password, done) {
+        messageDialog.askPassword(text("password_repeat"), [
+            { text: text("common_back") },
+            { text: text("setup_save"), run: function() {
+                if (messageDialog.input !== password) {
+                    messageDialog.error = text("password_different")
+                    return false
+                }
+                setupVm.setPassword(password)
+                done()
+                return true
+            } }
+        ])
     }
 
     RowLayout {
@@ -54,13 +131,14 @@ ApplicationWindow {
                     Text { visible: window.railExpanded; text: "Menu"; color: theme.textOnPrimary; font.family: "Open Sans"; font.pixelSize: 22; font.bold: true; anchors.verticalCenter: parent.verticalCenter; x: 58 }
                     MouseArea { anchors.fill: parent; onClicked: window.railExpanded = !window.railExpanded }
                 }
-                NavButton { pageId: "setup"; text: "Setup"; iconSource: "qrc:/assets/icon_settings.svg"; expanded: window.railExpanded }
+                NavButton { pageId: "setup"; opensPage: false; onClicked: window.openSetup(); text: "Setup"; iconSource: "qrc:/assets/icon_settings.svg"; expanded: window.railExpanded }
                 Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: theme.overlayStrong; Layout.leftMargin: 8; Layout.rightMargin: 8 }
                 NavButton { pageId: "main"; text: "Main"; iconSource: "qrc:/assets/icon_home.svg"; expanded: window.railExpanded }
                 NavButton { pageId: "qna"; text: "Q&A"; iconSource: "qrc:/assets/icon_qna.svg"; expanded: window.railExpanded }
                 NavButton { pageId: "navigation"; text: "Navigation"; iconSource: "qrc:/assets/icon_navigation.svg"; expanded: window.railExpanded }
                 NavButton { pageId: "lab"; text: "Lab"; iconSource: "qrc:/assets/icon_lab.svg"; expanded: window.railExpanded }
                 NavButton { pageId: "delivery"; text: "Delivery"; iconSource: "qrc:/assets/icon_delivery.svg"; expanded: window.railExpanded }
+                NavButton { visible: setupVm.adminMode; pageId: "reports"; text: "Reports"; iconSource: "qrc:/assets/icon_reports.svg"; expanded: window.railExpanded }
                 Item { Layout.fillHeight: true }
             }
         }
@@ -124,66 +202,235 @@ ApplicationWindow {
             SpeechReviewPage { }
 
             Item {
+                id: navigationPage
+                property bool cameraShown: false
+                property bool reportShown: false
+                // The camera only sends pictures while somebody can see them.
+                Binding { target: cameraVm; property: "active"; value: navigationPage.cameraShown && app.page === "navigation" }
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.leftMargin: 12
                     anchors.topMargin: 8
                     anchors.rightMargin: 12
                     anchors.bottomMargin: 10
-                    spacing: 14
+                    spacing: 10
                     HeaderBar { title: window.text("nav_title"); Layout.fillWidth: true }
-                    Card {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 68
-                        Text { anchors.centerIn: parent; text: navigationVm.message; font.pixelSize: 20; color: theme.textBody }
-                    }
-                    GridLayout {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: false // leaves the rest of the page to the map
-                        Layout.preferredHeight: 220
-                        columns: 3
-                        columnSpacing: 12
-                        rowSpacing: 12
-                        Repeater {
-                            model: navigationVm.rooms
-                            RoomButton {
-                                text: modelData.name
-                                active: navigationVm.activeRoomKey === modelData.key
-                                enabled: !navigationVm.navigating
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                onClicked: navigationVm.selectRoom(modelData.key)
-                            }
-                        }
-                    }
-                    Card {
+                    RowLayout {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        clip: true
-                        Image {
-                            id: robotMap
-                            anchors.fill: parent
-                            anchors.margins: 10
-                            source: "image://robotmap/" + app.mapImageId
-                            fillMode: Image.PreserveAspectFit
-                            Rectangle {
-                                visible: app.robotLocated
-                                width: 18
-                                height: 18
-                                radius: 9
-                                color: theme.dangerAccent
-                                border.color: theme.surface
-                                border.width: 2
-                                x: robotMap.sourceSize.width > 0 ? (robotMap.width - robotMap.paintedWidth) / 2 + app.robotMapX * robotMap.paintedWidth / Math.max(1, app.mapPixelWidth) - width / 2 : 0
-                                y: robotMap.sourceSize.height > 0 ? (robotMap.height - robotMap.paintedHeight) / 2 + app.robotMapY * robotMap.paintedHeight / Math.max(1, app.mapPixelHeight) - height / 2 : 0
+                        spacing: 10
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            spacing: 8
+                            Card {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                RowLayout {
+                                    id: mapBar
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 12
+                                    height: 40
+                                    spacing: 6
+                                    Text { text: window.text("nav_map_name") + ": " + app.mapName; color: theme.textPrimary; font.family: "Open Sans"; font.pixelSize: 14; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true }
+                                    RobotStateBadge { visible: app.connected }
+                                    Text { visible: !app.connected; text: window.text("nav_disconnected"); color: theme.danger; font.family: "Open Sans"; font.pixelSize: 13 }
+                                    SmallButton { Layout.leftMargin: 8; Layout.preferredHeight: 28; text: window.text("camera_title"); active: navigationPage.cameraShown; onClicked: navigationPage.cameraShown = !navigationPage.cameraShown }
+                                }
+                                RobotMapView {
+                                    id: mapView
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: mapBar.bottom
+                                    anchors.bottom: legend.top
+                                    anchors.bottomMargin: 8
+                                    anchors.leftMargin: 1
+                                    anchors.rightMargin: 1
+                                    points: robotVm.manual ? [] : navigationVm.mapPoints
+                                    plannedPath: navigationVm.plannedPath
+                                    travelledPath: navigationVm.travelledPath
+                                    highlighted: navigationVm.activeRoomKey
+                                    Connections { target: app; onMapChanged: mapView.fit() }
+                                }
+                                MapLegend {
+                                    id: legend
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    anchors.leftMargin: 16
+                                    anchors.bottomMargin: 8
+                                    view: mapView
+                                    showPoints: !robotVm.manual
+                                }
+                                CameraView {
+                                    visible: navigationPage.cameraShown
+                                    anchors.left: mapView.left
+                                    anchors.bottom: mapView.bottom
+                                    anchors.margins: 10
+                                    width: large ? Math.min(mapView.width - 80, (mapView.height - 20) * 4 / 3) : 240
+                                    height: width * 3 / 4
+                                }
+                                TripReportCard {
+                                    visible: setupVm.adminMode && navigationPage.reportShown && navigationVm.tripReports.length > 0
+                                    anchors.right: mapView.right
+                                    anchors.top: mapView.top
+                                    anchors.margins: 10
+                                    width: 290
+                                    height: implicitHeight
+                                    closable: true
+                                    report: navigationVm.tripReports[0] || ({})
+                                    onClosed: navigationPage.reportShown = false
+                                    onDetailsRequested: { reportsPage.showLatest(); window.go("reports") }
+                                    Connections { target: navigationVm; onTripReportsChanged: navigationPage.reportShown = setupVm.adminMode }
+                                    Connections { target: navigationVm; onNavigatingChanged: if (navigationVm.navigating) navigationPage.reportShown = false }
+                                    Connections {
+                                        target: app
+                                        property string previousPage: app.page
+                                        onPageChanged: {
+                                            if (previousPage === "navigation") {
+                                                navigationPage.reportShown = false
+                                                if (!navigationVm.navigating)
+                                                    mapView.fit()
+                                            }
+                                            previousPage = app.page
+                                        }
+                                    }
+                                }
+                            }
+                            Card {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 54
+                                RowLayout {
+                                    anchors.fill: parent
+                                    spacing: 0
+                                    InfoCard {
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: 1
+                                        title: window.text("nav_velocity")
+                                        value: window.text("nav_velocity_left") + ": " + (app.velocityKnown ? app.leftVelocity.toFixed(2) : "??")
+                                            + "   " + window.text("nav_velocity_right") + ": " + (app.velocityKnown ? app.rightVelocity.toFixed(2) : "??")
+                                    }
+                                    Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 28; color: theme.border }
+                                    InfoCard {
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: 1
+                                        title: window.text("nav_position")
+                                        value: app.robotLocated
+                                            ? "X: " + app.robotX.toFixed(2) + "  Y: " + app.robotY.toFixed(2) + "  \u03B8: " + app.robotHeading.toFixed(1) + "\u00B0"
+                                            : "X: ??  Y: ??  \u03B8: ??"
+                                    }
+                                    Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 28; color: theme.border }
+                                    InfoCard {
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: 1
+                                        title: window.text("nav_status")
+                                        value: window.text(navigationVm.navigating ? "nav_status_guiding" : "nav_status_idle")
+                                        valueColor: navigationVm.navigating ? theme.accent : theme.scheduleSuccess
+                                    }
+                                }
+                            }
+                        }
+
+                        Card {
+                            Layout.fillWidth: false
+                            Layout.fillHeight: true
+                            Layout.preferredWidth: 256
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 14
+                                spacing: 12
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: navigationVm.message
+                                    color: theme.textPrimary
+                                    font.family: "Open Sans"
+                                    font.pixelSize: 15
+                                    font.weight: Font.DemiBold
+                                    wrapMode: Text.WordWrap
+                                }
+                                Text {
+                                    visible: robotVm.homeAngle >= 0
+                                    Layout.fillWidth: true
+                                    text: window.text("nav_home_turn").replace("{angle}", robotVm.homeAngle)
+                                    color: theme.textMuted
+                                    font.family: "Open Sans"
+                                    font.pixelSize: 12
+                                    wrapMode: Text.WordWrap
+                                }
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 40
+                                    radius: 8
+                                    color: theme.controlTrack
+                                    opacity: app.connected ? 1 : 0.5
+                                    Row {
+                                        id: driveModes
+                                        anchors.fill: parent
+                                        anchors.margins: 3
+                                        Repeater {
+                                            model: ["drive_auto", "drive_manual"]
+                                            Rectangle {
+                                                readonly property bool chosen: robotVm.manual === (index === 1)
+                                                width: driveModes.width / 2
+                                                height: driveModes.height
+                                                radius: 6
+                                                color: chosen ? theme.surface : "transparent"
+                                                border.width: chosen ? 1 : 0
+                                                border.color: theme.borderSelected
+                                                Text { anchors.centerIn: parent; text: window.text(modelData); color: parent.chosen ? theme.textPrimary : theme.textMuted; font.family: "Open Sans"; font.pixelSize: 13; font.weight: Font.DemiBold }
+                                                MouseArea { anchors.fill: parent; enabled: app.connected; onClicked: robotVm.manual = index === 1 }
+                                            }
+                                        }
+                                    }
+                                }
+                                Text {
+                                    visible: robotVm.manual
+                                    Layout.fillWidth: true
+                                    text: window.text("drive_manual_hint")
+                                    color: theme.textMuted
+                                    font.family: "Open Sans"
+                                    font.pixelSize: 12
+                                    wrapMode: Text.WordWrap
+                                }
+                                Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: theme.border }
+                                Text { visible: !navigationVm.navigating && !robotVm.manual; text: window.text("nav_legend_goal"); color: theme.textMuted; font.family: "Open Sans"; font.pixelSize: 12; font.weight: Font.DemiBold }
+                                GridLayout {
+                                    visible: !navigationVm.navigating && !robotVm.manual
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: false
+                                    columns: 2
+                                    columnSpacing: 8
+                                    rowSpacing: 8
+                                    Repeater {
+                                        model: navigationVm.rooms
+                                        RoomButton {
+                                            text: modelData.name
+                                            fontSize: 13
+                                            cornerRadius: 8
+                                            textMargin: 4
+                                            Layout.fillWidth: true
+                                            Layout.preferredWidth: 1
+                                            Layout.preferredHeight: 44
+                                            onClicked: navigationVm.selectRoom(modelData.key)
+                                        }
+                                    }
+                                }
+                                SmallButton {
+                                    visible: navigationVm.navigating && setupVm.adminMode
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 44
+                                    text: window.text("nav_cancel")
+                                    tint: theme.dangerAccent
+                                    onClicked: navigationVm.cancel()
+                                }
+                                Item { Layout.fillHeight: true }
                             }
                         }
                     }
-                }
-                NavigationProgressPopup {
-                    visible: navigationVm.navigating
-                    message: navigationVm.message
-                    onCancelled: navigationVm.cancel()
                 }
             }
 
@@ -377,6 +624,8 @@ ApplicationWindow {
                             Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: theme.border; Layout.topMargin: 6 }
                             Item { Layout.fillHeight: true }
                             PrimaryButton {
+                                // Before the arrival this would cancel the trip.
+                                enabled: setupVm.adminMode || !deliveryVm.delivering || !navigationVm.navigating
                                 text: deliveryVm.delivering ? window.text("deli_received") : window.text("deli_start_delivery")
                                 Layout.fillWidth: true
                                 onClicked: {
@@ -469,7 +718,12 @@ ApplicationWindow {
                             // above the viewport edge.
                             contentHeight: Math.max(height, setupBody.y + setupBody.height)
                             clip: true
-                            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                            ScrollBar.vertical: T.ScrollBar {
+                                policy: ScrollBar.AsNeeded
+                                width: 10
+                                padding: 2
+                                contentItem: Rectangle { implicitWidth: 6; radius: 3; color: theme.textMuted; opacity: 0.5 }
+                            }
                             Column {
                                 id: setupBody
                                 x: 28
@@ -595,9 +849,10 @@ ApplicationWindow {
                                 Item {
                                     visible: setupPage.section === "map"
                                     width: parent.width
-                                    height: visible ? 560 : 0
+                                    height: visible ? mapSettingsColumn.implicitHeight : 0
                                     Column {
-                                        anchors.fill: parent; spacing: 14
+                                        id: mapSettingsColumn
+                                        width: parent.width; spacing: 14
                                         Text { text: window.text("setup_map_title"); color: theme.primary; font.pixelSize: 18; font.bold: true }
                                         Card {
                                             width: parent.width; height: 82
@@ -612,8 +867,19 @@ ApplicationWindow {
                                                 Text { text: (!setupVm.mapB1Selected ? "◉" : "○") + "  Map B2"; color: theme.primary; font.pixelSize: 14; MouseArea { anchors.fill: parent; onClicked: setupVm.mapB1Selected = false } }
                                             }
                                         }
-                                        Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: "X: " + app.robotMapX.toFixed(2) + ", Y: " + app.robotMapY.toFixed(2); color: theme.textBody; font.pixelSize: 14 }
-                                        Card { width: parent.width; height: 360; Image { anchors.fill: parent; anchors.margins: 10; source: "image://robotmap/" + (setupVm.mapB1Selected ? "b1" : "b2"); fillMode: Image.PreserveAspectFit } }
+                                        MapSettings {
+                                            width: parent.width
+                                            dialog: window.dialogItem
+                                            onScanRequested: { robotVm.clearResult(); scanPage.visible = true }
+                                            onEditRequested: {
+                                                if (pointEditor.open())
+                                                    pointEditorPage.visible = true
+                                                else
+                                                    messageDialog.ask(window.text(pointEditor.problem()), [{ text: window.text("common_back") }])
+                                            }
+                                        }
+                                        Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; visible: app.robotLocated; text: "X: " + app.robotMapX.toFixed(2) + ", Y: " + app.robotMapY.toFixed(2); color: theme.textBody; font.pixelSize: 14 }
+                                        Card { width: parent.width; height: 360; Image { anchors.fill: parent; anchors.margins: 10; source: "image://robotmap/" + (app.mapName === "b1_lab_map" || app.mapName === "B2_map" ? (setupVm.mapB1Selected ? "b1" : "b2") : app.mapImageId); fillMode: Image.PreserveAspectFit } }
                                     }
                                 }
 
@@ -631,13 +897,17 @@ ApplicationWindow {
                                 Item {
                                     visible: setupPage.section === "system"
                                     width: parent.width
-                                    height: visible ? 1080 : 0
+                                    height: visible ? 1172 : 0
                                     Column {
                                         anchors.fill: parent; spacing: 16
                                         Card {
+                                            width: parent.width; height: 76
+                                            SettingsToggleRow { width: parent.width; title: window.text("setup_sys_admin"); description: window.text("setup_sys_admin_desc"); checked: setupVm.adminMode; onToggled: setupVm.adminMode = checked }
+                                        }
+                                        Card {
                                             width: parent.width; height: 70
-                                            SettingsToggleRow { width: parent.width; title: window.text("setup_sys_password"); checked: setupVm.passwordEnabled; onToggled: setupVm.passwordEnabled = checked }
-                                            PrimaryButton { width: 150; height: 40; anchors.right: parent.right; anchors.rightMargin: 16; anchors.verticalCenter: parent.verticalCenter; text: window.text("setup_sys_change_password") }
+                                            Text { anchors.left: parent.left; anchors.leftMargin: 16; anchors.verticalCenter: parent.verticalCenter; text: window.text("setup_sys_password"); color: theme.primary; font.family: "Open Sans"; font.pixelSize: 14 }
+                                            PrimaryButton { width: 200; height: 40; anchors.right: parent.right; anchors.rightMargin: 16; anchors.verticalCenter: parent.verticalCenter; text: window.text("setup_sys_change_password"); onClicked: window.newPassword(function() {}) }
                                         }
                                         Card {
                                             width: parent.width; height: 88
@@ -700,6 +970,26 @@ ApplicationWindow {
                     }
                 }
             }
+
+            TripReportsPage { id: reportsPage }
         }
     }
+
+    ScanPage {
+        id: scanPage
+        anchors.fill: parent
+        visible: false
+        dialog: messageDialog
+        onClosed: visible = false
+    }
+
+    PointEditorPage {
+        id: pointEditorPage
+        anchors.fill: parent
+        visible: false
+        dialog: messageDialog
+        onClosed: visible = false
+    }
+
+    MessageDialog { id: messageDialog }
 }

@@ -21,6 +21,14 @@ class AppViewModel final : public QObject
     Q_PROPERTY(int mapPixelHeight READ mapPixelHeight NOTIFY mapChanged)
     Q_PROPERTY(bool robotLocated READ robotLocated NOTIFY robotStatusChanged)
     Q_PROPERTY(QString mapImageId READ mapImageId NOTIFY mapChanged)
+    Q_PROPERTY(QString mapName READ mapName NOTIFY mapChanged)
+    Q_PROPERTY(double robotX READ robotX NOTIFY robotStatusChanged)
+    Q_PROPERTY(double robotY READ robotY NOTIFY robotStatusChanged)
+    Q_PROPERTY(double robotHeading READ robotHeading NOTIFY robotStatusChanged)
+    Q_PROPERTY(bool velocityKnown READ velocityKnown NOTIFY robotStatusChanged)
+    Q_PROPERTY(double leftVelocity READ leftVelocity NOTIFY robotStatusChanged)
+    Q_PROPERTY(double rightVelocity READ rightVelocity NOTIFY robotStatusChanged)
+    Q_PROPERTY(bool connected READ connected NOTIFY connectionChanged)
 
 public:
     explicit AppViewModel(RobotService *service, QObject *parent = nullptr);
@@ -37,16 +45,30 @@ public:
     int mapPixelHeight() const;
     bool robotLocated() const;
     QString mapImageId() const;
+    QString mapName() const;
+    double robotX() const;
+    double robotY() const;
+    double robotHeading() const;
+    bool velocityKnown() const;
+    double leftVelocity() const;
+    double rightVelocity() const;
+    bool connected() const;
 
     Q_INVOKABLE QString t(const QString &key) const;
     Q_INVOKABLE void toggleLanguage();
     Q_INVOKABLE void navigate(const QString &page);
+    Q_INVOKABLE bool robotMoving() const;
+    // An input method (Vietnamese typing) shows its letters unmasked and keeps them out of the text.
+    Q_INVOKABLE void allowInputMethod(QObject *field, bool allowed) const;
+    // Puts the letters that are still being composed into the text; call it before reading a field.
+    Q_INVOKABLE void finishTyping() const;
 
 signals:
     void pageChanged();
     void languageChanged();
     void robotStatusChanged();
     void mapChanged();
+    void connectionChanged();
 
 private:
     RobotService *m_service;
@@ -117,6 +139,10 @@ class NavigationViewModel final : public QObject
     Q_PROPERTY(QString message READ message NOTIFY messageChanged)
     Q_PROPERTY(QString activeRoomKey READ activeRoomKey NOTIFY activeRoomKeyChanged)
     Q_PROPERTY(bool navigating READ navigating NOTIFY navigatingChanged)
+    Q_PROPERTY(QVariantList mapPoints READ mapPoints NOTIFY mapPointsChanged)
+    Q_PROPERTY(QVariantList plannedPath READ plannedPath NOTIFY plannedPathChanged)
+    Q_PROPERTY(QVariantList travelledPath READ travelledPath NOTIFY travelledPathChanged)
+    Q_PROPERTY(QVariantList tripReports READ tripReports NOTIFY tripReportsChanged)
 
 public:
     explicit NavigationViewModel(RobotService *service, QObject *parent = nullptr);
@@ -125,6 +151,13 @@ public:
     QString message() const;
     QString activeRoomKey() const;
     bool navigating() const;
+    QVariantList mapPoints() const;
+    QVariantList plannedPath() const;
+    QVariantList travelledPath() const;
+    QVariantList tripReports() const;
+    // See TripLog::readSamples() and readJourney().
+    Q_INVOKABLE QVariantMap tripSamples(const QVariantMap &report) const;
+    Q_INVOKABLE QVariantMap tripJourney(const QVariantMap &report) const;
 
     Q_INVOKABLE void selectRoom(const QString &roomKey);
     Q_INVOKABLE void cancel();
@@ -134,6 +167,10 @@ signals:
     void messageChanged();
     void activeRoomKeyChanged();
     void navigatingChanged();
+    void mapPointsChanged();
+    void plannedPathChanged();
+    void travelledPathChanged();
+    void tripReportsChanged();
 
 private:
     RobotService *m_service;
@@ -209,7 +246,8 @@ class SetupViewModel final : public QObject
     Q_PROPERTY(bool weightLimitEnabled READ weightLimitEnabled WRITE setWeightLimitEnabled NOTIFY weightLimitEnabledChanged)
     Q_PROPERTY(bool voiceCountdownEnabled READ voiceCountdownEnabled WRITE setVoiceCountdownEnabled NOTIFY voiceCountdownEnabledChanged)
     Q_PROPERTY(bool mapB1Selected READ mapB1Selected WRITE setMapB1Selected NOTIFY mapB1SelectedChanged)
-    Q_PROPERTY(bool passwordEnabled READ passwordEnabled WRITE setPasswordEnabled NOTIFY passwordEnabledChanged)
+    // Off at every start. Only admins may cancel a trip or open the settings while the robot moves.
+    Q_PROPERTY(bool adminMode READ adminMode WRITE setAdminMode NOTIFY adminModeChanged)
     Q_PROPERTY(double navigationSpeed READ navigationSpeed WRITE setNavigationSpeed NOTIFY navigationSpeedChanged)
 
 public:
@@ -228,7 +266,7 @@ public:
     bool weightLimitEnabled() const;
     bool voiceCountdownEnabled() const;
     bool mapB1Selected() const;
-    bool passwordEnabled() const;
+    bool adminMode() const;
     double navigationSpeed() const;
 
     void setBasicMode(const QString &value);
@@ -244,7 +282,12 @@ public:
     void setWeightLimitEnabled(bool value);
     void setVoiceCountdownEnabled(bool value);
     void setMapB1Selected(bool value);
-    void setPasswordEnabled(bool value);
+    void setAdminMode(bool value);
+
+    // The password that opens the settings. Only its salted hash is stored.
+    Q_INVOKABLE bool hasPassword() const;
+    Q_INVOKABLE bool checkPassword(const QString &password) const;
+    Q_INVOKABLE void setPassword(const QString &password);
     void setNavigationSpeed(double value);
 
     Q_INVOKABLE void save();
@@ -263,7 +306,7 @@ signals:
     void weightLimitEnabledChanged();
     void voiceCountdownEnabledChanged();
     void mapB1SelectedChanged();
-    void passwordEnabledChanged();
+    void adminModeChanged();
     void navigationSpeedChanged();
 
 private:
@@ -283,5 +326,5 @@ private:
     bool m_weightLimitEnabled = false;
     bool m_voiceCountdownEnabled = false;
     bool m_mapB1Selected = true;
-    bool m_passwordEnabled = false;
+    bool m_adminMode = false;
 };

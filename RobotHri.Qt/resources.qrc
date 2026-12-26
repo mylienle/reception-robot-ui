@@ -11,7 +11,19 @@
         <file>qml/StyledComboBox.qml</file>
         <file>qml/ActionCard.qml</file>
         <file>qml/RoomButton.qml</file>
-        <file>qml/NavigationProgressPopup.qml</file>
+        <file>qml/RobotMapView.qml</file>
+        <file>qml/RobotStateBadge.qml</file>
+        <file>qml/CameraView.qml</file>
+        <file>qml/MapSettings.qml</file>
+        <file>qml/ScanPage.qml</file>
+        <file>qml/PointEditorPage.qml</file>
+        <file>qml/MessageDialog.qml</file>
+        <file>qml/TripChart.qml</file>
+        <file>qml/TripReportCard.qml</file>
+        <file>qml/TripReportsPage.qml</file>
+        <file>qml/SmallButton.qml</file>
+        <file>qml/InfoCard.qml</file>
+        <file>qml/MapLegend.qml</file>
         <file>qml/SettingsToggleRow.qml</file>
         <file>qml/SettingsStepperRow.qml</file>
         <file>qml/SettingsDropdownRow.qml</file>
@@ -41,6 +53,7 @@
         <file alias="assets/icon_qna.svg">assets/icon_qna.svg</file>
         <file alias="assets/icon_navigation.svg">assets/icon_navigation.svg</file>
         <file alias="assets/icon_lab.svg">assets/icon_lab.svg</file>
+        <file alias="assets/icon_reports.svg">assets/icon_reports.svg</file>
         <file alias="assets/icon_settings.svg">assets/icon_settings.svg</file>
         <file alias="assets/lab_ifm.png">../RobotHri/Resources/Images/lab_ifm.png</file>
         <file alias="assets/lab_plc.png">../RobotHri/Resources/Images/lab_plc.png</file>

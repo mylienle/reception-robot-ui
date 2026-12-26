@@ -8,6 +8,7 @@ Item {
     property url iconSource: ""
     property bool expanded: false
     property string text: ""
+    property bool opensPage: true
     signal clicked()
 
     Layout.fillWidth: true
@@ -34,5 +35,5 @@ Item {
         elide: Text.ElideRight
         width: parent.width - x - 12
     }
-    MouseArea { anchors.fill: parent; onClicked: { app.page = control.pageId; control.clicked() } }
+    MouseArea { anchors.fill: parent; onClicked: { if (control.opensPage) app.page = control.pageId; control.clicked() } }
 }

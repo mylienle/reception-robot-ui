@@ -19,19 +19,6 @@ double distanceBetween(const QPointF &a, const QPointF &b)
     return std::hypot(a.x() - b.x(), a.y() - b.y());
 }
 
-// QJsonObject sorts its keys. The file order matters for the stop buttons and when two points
-// have the same position (wp12 and Href on B1), so read it back from the text.
-QStringList keysInFileOrder(const QByteArray &json, const QString &section, const QJsonObject &object)
-{
-    const auto quoted = [](const QString &name) { return QByteArray("\"" + name.toUtf8() + "\""); };
-    const int start = static_cast<int>(json.indexOf(quoted(section))) + section.toUtf8().size() + 2;
-    QStringList keys = object.keys();
-    std::stable_sort(keys.begin(), keys.end(), [&](const QString &a, const QString &b) {
-        return json.indexOf(quoted(a), start) < json.indexOf(quoted(b), start);
-    });
-    return keys;
-}
-
 QStringList successors(const QString &node, const QJsonObject &connections,
                        const QHash<QString, QPointF> &nodes, const QStringList &excluded,
                        QStringList visited)
@@ -59,6 +46,19 @@ QStringList successors(const QString &node, const QJsonObject &connections,
 }
 }
 
+// QJsonObject sorts its keys. The file order matters for the stop buttons and when two points
+// have the same position (wp12 and Href on B1), so read it back from the text.
+QStringList RoutePlanner::namesInFileOrder(const QByteArray &json, const QString &section)
+{
+    const auto quoted = [](const QString &name) { return QByteArray("\"" + name.toUtf8() + "\""); };
+    const int start = static_cast<int>(json.indexOf(quoted(section))) + section.toUtf8().size() + 2;
+    QStringList keys = QJsonDocument::fromJson(json).object().value(section).toObject().keys();
+    std::stable_sort(keys.begin(), keys.end(), [&](const QString &a, const QString &b) {
+        return json.indexOf(quoted(a), start) < json.indexOf(quoted(b), start);
+    });
+    return keys;
+}
+
 bool RoutePlanner::load(const QByteArray &json)
 {
     *this = RoutePlanner();
@@ -67,7 +67,7 @@ bool RoutePlanner::load(const QByteArray &json)
     for (const QString &section : sections)
     {
         const QJsonObject points = config.value(section).toObject();
-        const QStringList names = keysInFileOrder(json, section, points);
+        const QStringList names = namesInFileOrder(json, section);
         for (const QString &name : names)
         {
             const QJsonArray position = points.value(name).toArray();
@@ -91,6 +91,12 @@ bool RoutePlanner::load(const QByteArray &json)
     for (const QJsonValue &value : excluded)
     {
         m_excluded.append(value.toString());
+    }
+
+    const QJsonArray hidden = config.value(QStringLiteral("hidden_waypoints")).toArray();
+    for (const QJsonValue &value : hidden)
+    {
+        m_hidden.append(value.toString());
     }
 
     const QJsonObject headings = config.value(QStringLiteral("goal_headings")).toObject();
@@ -123,8 +129,37 @@ bool RoutePlanner::load(const QByteArray &json)
 }
 
 QStringList RoutePlanner::goalNames() const { return m_goalNames; }
+bool RoutePlanner::position(const QString &name, QPointF *pixel) const
+{
+    if (!m_nodes.contains(name))
+    {
+        return false;
+    }
+    *pixel = m_nodes.value(name);
+    return true;
+}
+
 bool RoutePlanner::hasHeading(const QString &goal) const { return m_headings.contains(goal); }
 double RoutePlanner::heading(const QString &goal) const { return m_headings.value(goal); }
+
+QVector<RoutePlanner::Point> RoutePlanner::visiblePoints() const
+{
+    QVector<Point> points;
+    for (const QString &name : m_nodeNames)
+    {
+        const bool isGoal = m_goalNames.contains(name);
+        if (!isGoal && m_hidden.contains(name))
+        {
+            continue;
+        }
+        Point point;
+        point.name = name;
+        point.position = m_nodes.value(name);
+        point.isGoal = isGoal;
+        points.append(point);
+    }
+    return points;
+}
 
 QVector<QPointF> RoutePlanner::findPath(const QPointF &start, const QString &goal) const
 {
