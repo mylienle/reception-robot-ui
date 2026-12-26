@@ -1,3 +1,5 @@
+#include <QFont>
+#include <QFontDatabase>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -14,6 +16,13 @@ int main(int argc, char *argv[])
     QGuiApplication app(argc, argv);
     QCoreApplication::setOrganizationName(QStringLiteral("Fablab"));
     QCoreApplication::setApplicationName(QStringLiteral("RobotHriQt"));
+
+    // One font for every text: another one costs the TX2 time on the first page that shows it.
+    QFontDatabase::addApplicationFont(QStringLiteral(":/assets/OpenSans-Regular.ttf"));
+    QFontDatabase::addApplicationFont(QStringLiteral(":/assets/OpenSans-Semibold.ttf"));
+    QFont font = app.font();
+    font.setFamily(QStringLiteral("Open Sans"));
+    app.setFont(font);
 
     RobotService robotService;
     AppViewModel appViewModel(&robotService);

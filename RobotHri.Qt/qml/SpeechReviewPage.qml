@@ -1,6 +1,7 @@
 import QtQuick 2.9
 import QtQuick.Controls 2.2
 import QtQuick.Layouts 1.3
+import QtQuick.Window 2.2
 
 Item {
     id: page
@@ -14,6 +15,42 @@ Item {
     readonly property bool hasQnaResult: qnaVm.qnaRequestActive || qnaVm.qnaAnswer.length > 0 || qnaVm.qnaError.length > 0
     property bool synchronizingTranscript: false
     property int recordingSeconds: 0
+
+    // The first drawing of the content takes long on the TX2. The page opens with only a
+    // message, the content follows once that message is on the screen.
+    readonly property bool current: app.page === "qna"
+    property bool contentShown: false
+    property bool contentDrawn: false
+    property bool messageSeen: false
+    property int framesDrawn: 0
+    property double openedAt: 0
+    onCurrentChanged: {
+        if (current && !contentDrawn) {
+            contentShown = false
+            messageSeen = false
+            framesDrawn = 0
+            openedAt = Date.now()
+            messageTimer.restart()
+        }
+    }
+    function frameDrawn() {
+        framesDrawn += 1
+        if (framesDrawn < 2)
+            return
+        framesDrawn = 0
+        if (!contentShown) {
+            contentShown = true
+        } else {
+            contentDrawn = true
+            console.log("[qna] first page ready after", Date.now() - openedAt, "ms")
+        }
+    }
+    Connections {
+        target: page.current && !page.contentDrawn ? page.Window.window : null
+        onFrameSwapped: page.frameDrawn()
+    }
+    // On a fast computer the message would only flash.
+    Timer { id: messageTimer; interval: 500; onTriggered: page.messageSeen = true }
 
     function localized(vi, en) { return vietnamese ? vi : en }
     function synchronizeTranscript() {
@@ -93,6 +130,7 @@ Item {
         Flickable {
             id: viewport
             objectName: "speechReviewViewport"
+            visible: page.contentShown
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
@@ -560,6 +598,38 @@ Item {
                         text: page.localized("Hủy", "Cancel")
                         onClicked: qnaVm.cancelSpeech()
                     }
+                }
+            }
+        }
+    }
+
+    MouseArea {
+        id: loadingMessage
+        objectName: "qnaLoadingMessage"
+        anchors.fill: parent
+        anchors.topMargin: 80
+        visible: !page.contentDrawn || !page.messageSeen
+        Rectangle {
+            anchors.centerIn: parent
+            width: loadingRow.width + 56
+            height: 88
+            radius: 12
+            color: theme.surface
+            border.color: theme.borderSelected
+            Row {
+                id: loadingRow
+                anchors.centerIn: parent
+                spacing: 16
+                BusyIndicator {
+                    width: 44
+                    height: 44
+                    running: loadingMessage.visible && page.current
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: page.localized("Đang tải, vui lòng chờ...", "Loading, please wait...")
+                    color: theme.primary
+                    font.pixelSize: 18
                 }
             }
         }

@@ -14,8 +14,6 @@ ApplicationWindow {
     color: theme.pageBackground
     font.family: "Open Sans"
 
-    FontLoader { source: "qrc:/assets/OpenSans-Regular.ttf" }
-    FontLoader { source: "qrc:/assets/OpenSans-Semibold.ttf" }
     Theme { id: theme }
 
     property int languageRevision: app.languageRevision
